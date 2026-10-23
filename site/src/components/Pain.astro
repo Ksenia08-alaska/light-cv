@@ -1,0 +1,622 @@
+---
+import { t, type Lang } from '../i18n';
+interface Props {
+  lang: Lang;
+}
+const all = t(Astro.props.lang);
+const d = all.pain;
+const s = all.painScenes;
+---
+
+<section class="pain section section--light" id="pain" data-curtain>
+  <div class="container">
+    <div class="pain__head" data-reveal>
+      <span class="kicker">{d.kicker}</span>
+      <h2 class="h2">{d.title}</h2>
+    </div>
+
+    <div class="pstack" data-pstack>
+      {
+        d.items.map((p, i) => (
+          <article class={`pcard pcard--${i + 1}`} data-pcard style={`--i:${i}`}>
+            <div class="pcard__text">
+              <span class="pcard__num">0{i + 1}</span>
+              <h3 class="pcard__title">{p.title}</h3>
+              <p class="pcard__lead">{p.text}</p>
+            </div>
+            <div class="pcard__scene" aria-hidden="true">
+              {i === 0 && (
+                <div class="sc-pile">
+                  <div class="sc-pile__count">
+                    <b data-count="248">0</b>
+                    <span>{s.counter}</span>
+                  </div>
+                  <div class="sc-pile__heap">
+                    {Array.from({ length: 9 }, (_, k) => (
+                      <div class="mini-cv" style={`--k:${k}; --r:${((k * 37) % 17) - 8}deg; --x:${((k * 53) % 70) - 35}px`}>
+                        <span class="mini-cv__ava" />
+                        <span class="mini-cv__l" />
+                        <span class="mini-cv__l mini-cv__l--s" />
+                      </div>
+                    ))}
+                  </div>
+                  <div class="sc-pile__clock">
+                    <svg viewBox="0 0 48 48" width="56" height="56">
+                      <circle cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="3" />
+                      <line class="hand" x1="24" y1="24" x2="24" y2="11" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+                    </svg>
+                    <span>{s.reading}</span>
+                  </div>
+                </div>
+              )}
+              {i === 1 && (
+                <div class="sc-flip">
+                  <div class="sc-flip__card">
+                    <div class="sc-flip__face sc-flip__front">
+                      <div class="sc-flip__top">
+                        <span class="mini-cv__ava big" />
+                        <div>
+                          <b>{s.cvName}</b>
+                          <span>{s.cvRole}</span>
+                        </div>
+                      </div>
+                      <div class="sc-flip__stars">★★★★★</div>
+                      <ul>
+                        {s.cvLines.map((l) => (
+                          <li>{l}</li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div class="sc-flip__face sc-flip__back">
+                      <span class="sc-flip__q">?</span>
+                      <p>{s.cvBack}</p>
+                    </div>
+                  </div>
+                </div>
+              )}
+              {i === 2 && (
+                <div class="sc-scales">
+                  <div class="sc-scales__beam">
+                    <svg viewBox="0 0 300 150" width="100%">
+                      <line x1="20" y1="20" x2="280" y2="20" stroke="currentColor" stroke-width="8" stroke-linecap="round" />
+                      <path d="M40 20 L10 90 h60 Z M260 20 L230 90 h60 Z" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" />
+                      <path d="M10 90 a30 14 0 0 0 60 0 M230 90 a30 14 0 0 0 60 0" fill="currentColor" />
+                    </svg>
+                  </div>
+                  <div class="sc-scales__post" />
+                  {s.voices.map((v, k) => (
+                    <span class={`bubble bubble--${k + 1}`}>{v}</span>
+                  ))}
+                </div>
+              )}
+              {i === 3 && (
+                <div class="sc-puzzle">
+                  {s.roles.map((r, k) => (
+                    <div class:list={['piece', { 'piece--missing': k === 3 }]}>
+                      <span>{r}</span>
+                    </div>
+                  ))}
+                  <div class="piece piece--float">
+                    <span>?</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </article>
+        ))
+      }
+    </div>
+  </div>
+</section>
+
+<style>
+  .pain__head {
+    max-width: 50rem;
+  }
+  .pstack {
+    margin-top: clamp(2.5rem, 5vw, 4rem);
+    display: grid;
+    gap: 28px;
+  }
+  .pcard {
+    position: sticky;
+    top: calc(96px + var(--i) * 22px);
+    min-height: min(560px, 74vh);
+    border-radius: 36px;
+    padding: clamp(28px, 4vw, 56px);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: clamp(24px, 4vw, 60px);
+    align-items: center;
+    overflow: hidden;
+    transform-origin: 50% 0;
+    box-shadow: 0 -20px 60px -30px rgba(4, 10, 28, 0.35);
+    will-change: transform;
+  }
+  .pcard--1 {
+    background: var(--navy-800);
+    color: #fff;
+  }
+  .pcard--2 {
+    background: var(--yellow-400);
+    color: var(--navy-900);
+  }
+  .pcard--3 {
+    background: var(--blue-500);
+    color: #fff;
+  }
+  .pcard--4 {
+    background: #fff;
+    color: var(--navy-900);
+    border: 1px solid var(--line-light);
+  }
+  .pcard__num {
+    display: inline-block;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: clamp(3rem, 7vw, 6rem);
+    line-height: 1;
+    opacity: 0.25;
+  }
+  .pcard__title {
+    margin: 0.6rem 0 1rem;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: clamp(1.7rem, 3.4vw, 3rem);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  .pcard__lead {
+    margin: 0;
+    max-width: 30rem;
+    font-size: clamp(1rem, 1.4vw, 1.2rem);
+    line-height: 1.55;
+    opacity: 0.85;
+  }
+  .pcard__scene {
+    position: relative;
+    height: 100%;
+    min-height: 300px;
+    display: grid;
+    place-items: center;
+  }
+
+  /* --- 1. Гора резюме --- */
+  .sc-pile {
+    position: relative;
+    width: 100%;
+    height: 340px;
+  }
+  .sc-pile__count {
+    position: absolute;
+    top: 0;
+    right: 0;
+    text-align: right;
+  }
+  .sc-pile__count b {
+    display: block;
+    font-family: var(--font-display);
+    font-size: clamp(3.4rem, 7vw, 6rem);
+    line-height: 1;
+    color: var(--yellow-400);
+  }
+  .sc-pile__count span {
+    font-weight: 600;
+    opacity: 0.75;
+  }
+  .sc-pile__heap {
+    position: absolute;
+    left: 50%;
+    bottom: 10px;
+    width: 0;
+    height: 0;
+  }
+  .mini-cv {
+    position: absolute;
+    left: -70px;
+    bottom: calc(var(--k) * 16px);
+    width: 140px;
+    height: 84px;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.45);
+    padding: 12px;
+    display: grid;
+    grid-template-columns: 26px 1fr;
+    grid-template-rows: auto auto;
+    gap: 8px 10px;
+    transform: translateX(var(--x)) rotate(var(--r));
+    animation: drop 5.4s cubic-bezier(0.3, 1.3, 0.5, 1) infinite;
+    animation-delay: calc(var(--k) * 0.32s);
+  }
+  .mini-cv__ava {
+    grid-row: span 2;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--blue-400), var(--navy-700));
+  }
+  .mini-cv__ava.big {
+    width: 54px;
+    height: 54px;
+  }
+  .mini-cv__l {
+    height: 8px;
+    border-radius: 4px;
+    background: #d8deea;
+  }
+  .mini-cv__l--s {
+    width: 60%;
+  }
+  @keyframes drop {
+    0% {
+      opacity: 0;
+      transform: translate(var(--x), -260px) rotate(calc(var(--r) * -3));
+    }
+    12%,
+    82% {
+      opacity: 1;
+      transform: translateX(var(--x)) rotate(var(--r));
+    }
+    100% {
+      opacity: 0;
+      transform: translateX(var(--x)) rotate(var(--r));
+    }
+  }
+  .sc-pile__clock {
+    position: absolute;
+    left: 0;
+    top: 6px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-weight: 700;
+    color: var(--yellow-400);
+  }
+  .sc-pile__clock .hand {
+    transform-origin: 24px 24px;
+    animation: spin 1.6s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  /* --- 2. Резюме переворачивается --- */
+  .sc-flip {
+    perspective: 1200px;
+  }
+  .sc-flip__card {
+    position: relative;
+    width: min(340px, 72vw);
+    height: 380px;
+    transform-style: preserve-3d;
+    animation: flip 7s cubic-bezier(0.7, 0, 0.3, 1) infinite;
+  }
+  @keyframes flip {
+    0%,
+    38% {
+      transform: rotateY(0) rotateZ(-3deg);
+    }
+    50%,
+    88% {
+      transform: rotateY(180deg) rotateZ(3deg);
+    }
+    100% {
+      transform: rotateY(360deg) rotateZ(-3deg);
+    }
+  }
+  .sc-flip__face {
+    position: absolute;
+    inset: 0;
+    border-radius: 26px;
+    backface-visibility: hidden;
+    padding: 30px;
+    box-shadow: 0 30px 60px -30px rgba(4, 10, 28, 0.6);
+  }
+  .sc-flip__front {
+    background: #fff;
+    color: var(--navy-900);
+  }
+  .sc-flip__top {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+  }
+  .sc-flip__top b {
+    display: block;
+    font-size: 1.25rem;
+  }
+  .sc-flip__top span {
+    color: var(--ink-soft);
+  }
+  .sc-flip__stars {
+    margin: 22px 0 14px;
+    font-size: 2rem;
+    letter-spacing: 4px;
+    color: var(--yellow-400);
+  }
+  .sc-flip__front ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 10px;
+    font-weight: 700;
+  }
+  .sc-flip__front li::before {
+    content: '✓ ';
+    color: #16a34a;
+  }
+  .sc-flip__back {
+    transform: rotateY(180deg);
+    background: var(--navy-900);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    text-align: center;
+    align-content: center;
+    gap: 12px;
+  }
+  .sc-flip__q {
+    font-family: var(--font-display);
+    font-size: 8rem;
+    line-height: 1;
+    color: var(--yellow-400);
+  }
+  .sc-flip__back p {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+  }
+
+  /* --- 3. Весы --- */
+  .sc-scales {
+    position: relative;
+    width: min(420px, 80vw);
+    height: 340px;
+  }
+  .sc-scales__beam {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 70px;
+    transform-origin: 50% 13%;
+    animation: rock 3.2s ease-in-out infinite;
+  }
+  @keyframes rock {
+    0%,
+    100% {
+      transform: rotate(-12deg);
+    }
+    50% {
+      transform: rotate(12deg);
+    }
+  }
+  .sc-scales__post {
+    position: absolute;
+    left: 50%;
+    top: 74px;
+    bottom: 30px;
+    width: 10px;
+    margin-left: -5px;
+    border-radius: 6px;
+    background: currentColor;
+  }
+  .sc-scales__post::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: -6px;
+    width: 140px;
+    height: 12px;
+    margin-left: -70px;
+    border-radius: 8px;
+    background: currentColor;
+  }
+  .bubble {
+    position: absolute;
+    padding: 10px 16px;
+    border-radius: 18px;
+    background: #fff;
+    color: var(--navy-900);
+    font-weight: 800;
+    white-space: nowrap;
+    box-shadow: 0 14px 30px -14px rgba(4, 10, 28, 0.5);
+    opacity: 0;
+    animation: pop 4.8s ease-in-out infinite;
+  }
+  .bubble--1 {
+    left: -4%;
+    top: 0;
+  }
+  .bubble--2 {
+    right: -4%;
+    top: 26px;
+    animation-delay: 1.6s;
+    background: var(--yellow-400);
+  }
+  .bubble--3 {
+    left: 30%;
+    bottom: 0;
+    animation-delay: 3.2s;
+  }
+  @keyframes pop {
+    0%,
+    100% {
+      opacity: 0;
+      transform: scale(0.6) translateY(10px);
+    }
+    10%,
+    30% {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+    40% {
+      opacity: 0;
+      transform: scale(0.9) translateY(-6px);
+    }
+  }
+
+  /* --- 4. Пазл команды --- */
+  .sc-puzzle {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(120px, 170px));
+    gap: 14px;
+  }
+  .piece {
+    aspect-ratio: 1;
+    border-radius: 24px;
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 1.05rem;
+    background: var(--paper-2);
+    color: var(--navy-900);
+  }
+  .piece:nth-child(1) {
+    background: var(--navy-800);
+    color: #fff;
+  }
+  .piece:nth-child(2) {
+    background: var(--blue-500);
+    color: #fff;
+  }
+  .piece:nth-child(3) {
+    background: var(--yellow-400);
+  }
+  .piece--missing {
+    background: transparent;
+    border: 3px dashed var(--navy-700);
+    color: var(--navy-700);
+    animation: blink 1.4s steps(2, jump-none) infinite;
+  }
+  @keyframes blink {
+    50% {
+      border-color: transparent;
+    }
+  }
+  .piece--float {
+    position: absolute;
+    width: 46%;
+    right: -18%;
+    bottom: -12%;
+    background: #ff6b6b;
+    color: #fff;
+    font-family: var(--font-display);
+    font-size: 3rem;
+    box-shadow: 0 20px 40px -18px rgba(255, 80, 80, 0.8);
+    animation: wander 4.6s ease-in-out infinite;
+  }
+  @keyframes wander {
+    0%,
+    100% {
+      transform: translate(0, 0) rotate(8deg);
+    }
+    30% {
+      transform: translate(-40px, -30px) rotate(-6deg);
+    }
+    55% {
+      transform: translate(-70%, -60%) rotate(4deg) scale(0.92);
+    }
+    62% {
+      transform: translate(-60%, -50%) rotate(14deg) scale(0.92);
+    }
+    80% {
+      transform: translate(10px, 20px) rotate(-4deg);
+    }
+  }
+
+  @media (max-width: 480px) {
+    .pcard__title {
+      font-size: 1.5rem;
+    }
+  }
+  @media (max-width: 370px) {
+    .pcard {
+      padding: 22px 20px;
+    }
+    .pcard__title {
+      font-size: 1.32rem;
+    }
+  }
+  .pstack--flat .pcard {
+    position: relative;
+    top: auto;
+    transform: none !important;
+    filter: none !important;
+  }
+  @media (max-width: 860px) {
+    .pcard {
+      grid-template-columns: minmax(0, 1fr);
+      top: calc(76px + var(--i) * 14px);
+      min-height: 0;
+      border-radius: 28px;
+    }
+    .pcard__scene {
+      min-height: 260px;
+    }
+    .sc-pile,
+    .sc-scales {
+      height: 270px;
+    }
+    .sc-pile {
+      display: grid;
+      align-content: start;
+      gap: 6px;
+      height: auto;
+      min-height: 250px;
+    }
+    .sc-pile__count {
+      position: relative;
+      left: 0;
+      right: auto;
+      text-align: left;
+    }
+    .sc-pile__count b {
+      font-size: 3rem;
+    }
+    .sc-pile__heap {
+      position: relative;
+      left: 50%;
+      height: 150px;
+      bottom: auto;
+    }
+    .mini-cv {
+      bottom: calc(var(--k) * 7px);
+    }
+    .sc-pile__clock {
+      left: auto;
+      right: 0;
+      top: 8px;
+    }
+    .sc-pile__clock span {
+      display: none;
+    }
+    .sc-flip__card {
+      height: 300px;
+    }
+    .sc-flip__q {
+      font-size: 5.5rem;
+    }
+    .sc-puzzle {
+      grid-template-columns: repeat(2, minmax(0, 108px));
+    }
+    .pcard__scene > * {
+      max-width: 100%;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pcard *,
+    .pcard *::before,
+    .pcard *::after {
+      animation: none !important;
+    }
+    .mini-cv {
+      opacity: 1;
+    }
+  }
+</style>

@@ -1567,3 +1567,28 @@ details.more[open] > summary::before { content: '▾'; }
 .fit.good .fit__label { color: var(--blue-600); }
 .fit.mid .fit__label { color: var(--amber); }
 .fit.weak .fit__label { color: var(--red); }
+
+/* ---------- телефоны: доводка ---------- */
+.fit { flex-wrap: wrap; row-gap: 0; }
+.fit small { white-space: normal; }
+@media (max-width: 640px) {
+  .grid-3, .grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .role-card__head { flex-wrap: wrap; row-gap: 6px; }
+  .role-card__head > b { flex-basis: calc(100% - 40px) !important; }
+  .presets { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .table td, .table th { padding-left: 8px; padding-right: 8px; }
+  .fit small { font-size: 10px; display: block; width: 100%; }
+  .page-head { flex-wrap: wrap; gap: 12px; }
+  .page-head h1 { overflow-wrap: anywhere; }
+}
+@media (max-width: 380px) {
+  .presets { grid-template-columns: minmax(0, 1fr); }
+  .grid-4 { grid-template-columns: minmax(0, 1fr); }
+}
+.show-xs { display: none; }
+@media (max-width: 480px) {
+  .hide-xs { display: none; }
+  .show-xs { display: block; margin-top: 2px; }
+}
+.member .fit { flex: none; }
+.member .fit small { display: none; }

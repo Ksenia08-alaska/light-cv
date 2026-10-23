@@ -252,7 +252,12 @@ const links = [
     }
   }
 
-  @media (max-width: 1000px) {
+  .header__nav a,
+  .header__cta,
+  .header__login {
+    white-space: nowrap;
+  }
+  @media (max-width: 1160px) {
     .header__nav {
       display: none;
     }

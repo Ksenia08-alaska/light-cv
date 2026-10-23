@@ -412,6 +412,154 @@ function how() {
   ).observe(stage);
 }
 
+/* ---------------- Переход между блоками: блок раскрывается из скруглённой карточки ---------------- */
+function curtains() {
+  if (reduce) return;
+  $$('main > section:not(.hero)').forEach((sec) => {
+    gsap.fromTo(
+      sec,
+      { clipPath: 'inset(0% 6% 0% 6% round 64px)' },
+      {
+        clipPath: 'inset(0% 0% 0% 0% round 0px)',
+        ease: 'power2.out',
+        scrollTrigger: { trigger: sec, start: 'top bottom', end: 'top 30%', scrub: 0.4 },
+      },
+    );
+  });
+}
+
+/* ---------------- «Знакомо?»: карточки наезжают друг на друга ---------------- */
+function painStack() {
+  const cards = $$('[data-pcard]');
+  if (!cards.length) return;
+  // если карточка выше экрана (маленький телефон, низкое окно) — стопку не склеиваем, иначе низ карточки не прочитать
+  const stack = $('[data-pstack]');
+  const fit = () => {
+    if (!stack) return;
+    stack.classList.remove('pstack--flat');
+    const top = parseFloat(getComputedStyle(cards[0]).top) || 90;
+    const tooTall = cards.some((c) => c.offsetHeight > window.innerHeight - top - 16);
+    stack.classList.toggle('pstack--flat', tooTall);
+  };
+  fit();
+  let rt: number | undefined;
+  window.addEventListener('resize', () => {
+    clearTimeout(rt);
+    rt = window.setTimeout(() => {
+      fit();
+      ScrollTrigger.refresh();
+    }, 200);
+  });
+  if (!reduce) {
+    cards.forEach((card, i) => {
+      const next = cards[i + 1];
+      if (!next) return;
+      gsap.to(card, {
+        scale: 0.9,
+        filter: 'brightness(0.7)',
+        ease: 'none',
+        scrollTrigger: { trigger: next, start: 'top bottom', end: 'top 30%', scrub: true },
+      });
+    });
+  }
+  $$('[data-count]').forEach((el) => {
+    const to = Number(el.dataset.count || 0);
+    if (reduce) return void (el.textContent = String(to));
+    const o = { v: 0 };
+    ScrollTrigger.create({
+      trigger: el,
+      start: 'top 85%',
+      once: true,
+      onEnter: () => gsap.to(o, { v: to, duration: 2.2, ease: 'power3.out', onUpdate: () => (el.textContent = String(Math.round(o.v))) }),
+    });
+  });
+}
+
+/* ---------------- «Три режима»: горизонтальная лента с защёлкиванием ---------------- */
+function modesScroll() {
+  const sec = $('[data-hscroll]');
+  const track = $('[data-htrack]');
+  if (!sec || !track || reduce) return;
+  const panels = $$('[data-panel]', track);
+  const counter = $('[data-hcount]', sec);
+  const bar = $('[data-hbar]', sec);
+  const mm = gsap.matchMedia();
+  // горизонтальная лента — только там, где панель целиком помещается по высоте
+  mm.add('(min-width: 1100px) and (min-height: 680px)', () => {
+    sec.classList.add('is-h');
+    const dist = () => track.scrollWidth - window.innerWidth;
+    const steps = panels.length - 1;
+    let current = 0;
+    let arrived = false;
+    // на каждую панель — примерно экран прокрутки, чтобы успеть прочитать
+    const length = () => Math.max(dist(), steps * window.innerHeight * 1.1);
+    const tween = gsap.to(track, {
+      x: () => -dist(),
+      ease: 'none',
+      scrollTrigger: {
+        trigger: sec,
+        start: 'top top',
+        end: () => '+=' + length(),
+        pin: true,
+        scrub: 1,
+        invalidateOnRefresh: true,
+        // въехали в ленту — сначала показываем крайнюю панель, а не перескакиваем дальше
+        onEnter: () => {
+          current = 0;
+          arrived = true;
+        },
+        onEnterBack: () => {
+          current = steps;
+          arrived = true;
+        },
+        onUpdate: (self) => {
+          const idx = Math.round(self.progress * (panels.length - 1));
+          if (counter) counter.textContent = String(idx + 1).padStart(2, '0');
+          if (bar) bar.style.transform = `scaleX(${(idx + 1) / panels.length})`;
+        },
+      },
+    });
+    // защёлкивание на ближайшей панели, когда прокрутка остановилась (вручную — дружит с плавным скроллом)
+    const st = tween.scrollTrigger!;
+    let snapping = false;
+    const onEnd = () => {
+      if (snapping || !st.isActive) return;
+      if (lenis?.isScrolling) return void setTimeout(onEnd, 120);
+      const pos = st.progress * steps;
+      if (arrived) arrived = false;
+      // строго по одной панели: прокрутили вперёд — следующая, назад — предыдущая
+      else if (pos > current + 0.12) current = Math.min(steps, current + 1);
+      else if (pos < current - 0.12) current = Math.max(0, current - 1);
+      const target = current / steps;
+      if (Math.abs(target - st.progress) < 0.003) return;
+      // на 2 px внутрь ленты, чтобы не «выйти» из неё и не сработал повторный въезд
+      const y = Math.min(st.end - 2, Math.max(st.start + 2, st.start + target * (st.end - st.start)));
+      snapping = true;
+      setTimeout(() => (snapping = false), 950);
+      if (lenis) lenis.scrollTo(y, { duration: 0.8, lock: true, force: true, easing: (t: number) => 1 - Math.pow(1 - t, 3) });
+      else window.scrollTo({ top: y, behavior: 'smooth' });
+    };
+    ScrollTrigger.addEventListener('scrollEnd', onEnd);
+    // панели слегка «наклоняются» при въезде — резкий, но не мелкий акцент
+    panels.forEach((p) =>
+      gsap.fromTo(
+        p,
+        { rotate: 3, scale: 0.92 },
+        {
+          rotate: 0,
+          scale: 1,
+          ease: 'none',
+          scrollTrigger: { trigger: p, containerAnimation: tween, start: 'left right', end: 'left 35%', scrub: true },
+        },
+      ),
+    );
+    return () => {
+      ScrollTrigger.removeEventListener('scrollEnd', onEnd);
+      sec.classList.remove('is-h');
+    };
+  });
+}
+
 /* ---------------- Появление блоков ---------------- */
 function reveals() {
   const els = $$('[data-reveal]');
@@ -602,6 +750,9 @@ runPreloader();
 heroSpotlight();
 manifesto();
 how();
+curtains();
+painStack();
+modesScroll();
 reveals();
 glowCards();
 magnetic();

@@ -116,6 +116,11 @@ const year = new Date().getFullYear();
     .footer__top {
       grid-template-columns: 1fr 1fr;
     }
+  }
+  @media (max-width: 400px) {
+    .footer__top {
+      grid-template-columns: 1fr;
+    }
     .footer__brand {
       grid-column: 1 / -1;
     }

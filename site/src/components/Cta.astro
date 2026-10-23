@@ -1,7 +1,7 @@
 ---
 import Mark from './Mark.astro';
 import { t, type Lang } from '../i18n';
-import { APP_URL, API_URL } from '../config';
+import { APP_URL } from '../config';
 interface Props {
   lang: Lang;
 }
@@ -18,45 +18,30 @@ const c = d.cta;
         {c.title.map((l) => <span>{l}</span>)}
       </h2>
       <p class="cta__text" data-reveal>{c.text}</p>
-      <a class="cta__self" href={`${APP_URL}/signup`} data-reveal>{c.selfServe} →</a>
     </div>
 
-    <form class="form" data-form data-reveal novalidate data-api={API_URL} data-lang={Astro.props.lang}>
-      <label class="field-row">
-        <span>{c.name}</span>
-        <input name="name" type="text" autocomplete="name" required />
-      </label>
-      <label class="field-row">
-        <span>{c.company}</span>
-        <input name="company" type="text" autocomplete="organization" required />
-      </label>
-      <label class="field-row">
-        <span>{c.email}</span>
-        <input name="email" type="email" autocomplete="email" required />
-      </label>
-      <fieldset class="sizes">
-        <legend>{c.size}</legend>
-        <div class="sizes__opts">
-          {
-            c.sizes.map((s, i) => (
-              <label class="chip">
-                <input type="radio" name="size" value={s} checked={i === 1} />
-                <span>{s}</span>
-              </label>
-            ))
-          }
-        </div>
-      </fieldset>
-      <button class="btn form__submit" type="submit" data-magnetic>
+    <div class="offer" data-reveal>
+      <p class="offer__badge">{c.badge}</p>
+      <ul class="offer__list">
+        {
+          c.points.map((p) => (
+            <li>
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span>{p}</span>
+            </li>
+          ))
+        }
+      </ul>
+      <a class="btn offer__btn" href={`${APP_URL}/signup`} data-magnetic>
         {c.submit}
         <svg class="btn__arrow" width="18" height="18" viewBox="0 0 24 24" fill="none"
           ><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg
         >
-      </button>
-      <p class="form__consent">{c.consent}</p>
-      <p class="form__thanks" role="status" data-thanks hidden>{c.thanks}</p>
-      <p class="form__error" role="alert" data-form-error hidden></p>
-    </form>
+      </a>
+      <a class="offer__login" href={`${APP_URL}/login`}>{c.login}</a>
+    </div>
   </div>
 </section>
 
@@ -113,115 +98,54 @@ const c = d.cta;
     color: rgba(255, 255, 255, 0.72);
     font-size: 1.08rem;
   }
-  .cta__self {
-    display: inline-block;
-    margin-top: 1.4rem;
-    font-weight: 700;
-    color: var(--yellow-300);
-    text-decoration: none;
-  }
-  .cta__self:hover {
-    text-decoration: underline;
-  }
 
-  .form {
-    padding: clamp(22px, 3vw, 36px);
+  .offer {
+    padding: clamp(26px, 3.4vw, 40px);
     border-radius: 28px;
     background: rgba(255, 255, 255, 0.05);
     border: 1px solid var(--line-dark);
     backdrop-filter: blur(10px);
     display: grid;
-    gap: 14px;
+    gap: 18px;
   }
-  .field-row {
+  .offer__badge {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(1.5rem, 2.6vw, 2rem);
+    color: var(--yellow-400);
+  }
+  .offer__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
     display: grid;
-    gap: 6px;
-    font-size: 0.85rem;
-    font-weight: 700;
-    color: rgba(255, 255, 255, 0.7);
+    gap: 12px;
   }
-  .field-row input {
-    height: 52px;
-    padding: 0 16px;
-    border-radius: 14px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(4, 10, 28, 0.5);
-    color: #fff;
-    font-size: 1rem;
-    transition: border-color 0.3s, box-shadow 0.3s;
-  }
-  .field-row input:focus {
-    outline: none;
-    border-color: var(--blue-500);
-    box-shadow: 0 0 0 4px rgba(14, 165, 240, 0.2);
-  }
-  .field-row input.is-invalid {
-    border-color: #f87171;
-  }
-  .sizes {
-    border: 0;
-    margin: 4px 0 0;
-    padding: 0;
-  }
-  .sizes legend {
-    padding: 0;
-    margin-bottom: 8px;
-    font-size: 0.85rem;
-    font-weight: 700;
-    color: rgba(255, 255, 255, 0.7);
-  }
-  .sizes__opts {
+  .offer__list li {
     display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+    gap: 12px;
+    align-items: flex-start;
+    color: rgba(255, 255, 255, 0.85);
+    line-height: 1.45;
   }
-  .chip input {
-    position: absolute;
-    opacity: 0;
-    pointer-events: none;
+  .offer__list svg {
+    flex: none;
+    margin-top: 2px;
+    color: var(--blue-400);
   }
-  .chip span {
-    display: inline-block;
-    padding: 0.55rem 1rem;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.06);
-    font-weight: 700;
-    font-size: 0.88rem;
-    cursor: pointer;
-    transition: background 0.3s, color 0.3s;
-  }
-  .chip input:checked + span {
-    background: var(--yellow-400);
-    color: var(--navy-900);
-  }
-  .chip input:focus-visible + span {
-    outline: 2px solid var(--blue-400);
-    outline-offset: 2px;
-  }
-  .form__submit {
-    margin-top: 8px;
+  .offer__btn {
     width: 100%;
+    margin-top: 6px;
   }
-  .form__consent {
-    margin: 0;
-    font-size: 0.76rem;
-    color: rgba(255, 255, 255, 0.45);
-    text-align: center;
-  }
-  .form__thanks {
-    margin: 0;
-    padding: 14px;
-    border-radius: 14px;
-    background: rgba(247, 201, 72, 0.14);
-    color: var(--yellow-300);
+  .offer__login {
+    justify-self: center;
     font-weight: 700;
-    text-align: center;
+    color: rgba(255, 255, 255, 0.7);
+    text-decoration: none;
   }
-  .form__error {
-    margin: 0;
-    color: #fca5a5;
-    font-weight: 600;
-    text-align: center;
+  .offer__login:hover {
+    color: var(--yellow-300);
   }
 
   @media (max-width: 900px) {

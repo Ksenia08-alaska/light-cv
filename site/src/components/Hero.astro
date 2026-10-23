@@ -396,4 +396,22 @@ const cards = Array.from({ length: 54 }, (_, i) => {
       width: 100%;
     }
   }
+  @media (max-width: 370px) {
+    .hero__title {
+      font-size: 2.3rem;
+    }
+  }
+  /* Телефон боком: низкий экран */
+  @media (max-height: 520px) and (orientation: landscape) {
+    .hero {
+      min-height: 0;
+      padding-top: 88px;
+    }
+    .hero__title {
+      font-size: clamp(2rem, 11vh, 3.4rem);
+    }
+    .hero__hint {
+      display: none;
+    }
+  }
 </style>

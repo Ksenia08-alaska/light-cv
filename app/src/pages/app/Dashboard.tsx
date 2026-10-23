@@ -139,7 +139,7 @@ export default function Dashboard() {
                     <tr>
                       <th style={{ paddingLeft: 0 }}>{t('camp.rolesSummary')}</th>
                       <th>{t('dash.strongest')}</th>
-                      <th className="num">Fit</th>
+                      <th className="num hide-xs">{t('cand.fit')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -151,8 +151,15 @@ export default function Dashboard() {
                             {r.filled}/{r.seats} {t('dash.seatsOpen')}
                           </div>
                         </td>
-                        <td>{r.best ? <Link to={`/app/applications/${r.best.application_id}`}>{r.best.candidate}</Link> : <span className="muted">—</span>}</td>
-                        <td className="num">{r.best ? <Fit value={r.best.fit} /> : '—'}</td>
+                        <td>
+                          {r.best ? <Link to={`/app/applications/${r.best.application_id}`}>{r.best.candidate}</Link> : <span className="muted">—</span>}
+                          {r.best && (
+                            <div className="show-xs">
+                              <Fit value={r.best.fit} />
+                            </div>
+                          )}
+                        </td>
+                        <td className="num hide-xs">{r.best ? <Fit value={r.best.fit} /> : '—'}</td>
                       </tr>
                     ))}
                   </tbody>

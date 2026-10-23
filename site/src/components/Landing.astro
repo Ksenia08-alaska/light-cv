@@ -3,6 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import Preloader from './Preloader.astro';
 import Header from './Header.astro';
 import Hero from './Hero.astro';
+import Pain from './Pain.astro';
 import Manifesto from './Manifesto.astro';
 import HowItWorks from './HowItWorks.astro';
 import Modes from './Modes.astro';
@@ -24,12 +25,13 @@ const { lang } = Astro.props;
   <Header lang={lang} />
   <main>
     <Hero lang={lang} />
+    <Pain lang={lang} />
     <Manifesto lang={lang} />
     <HowItWorks lang={lang} />
     <Modes lang={lang} />
     <TeamBuilder lang={lang} />
-    <Candidate lang={lang} />
     <Principles lang={lang} />
+    <Candidate lang={lang} />
     <Cta lang={lang} />
   </main>
   <Footer lang={lang} />
