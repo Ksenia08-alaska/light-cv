@@ -1,9 +1,9 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
 
-// На Vercel проверяем, что заданы адреса кабинета и API — иначе кнопки и форма заявки поведут на localhost.
+// На Vercel проверяем, что задан адрес кабинета — иначе кнопки «Войти» и «Попробовать» поведут на localhost.
 if (process.env.VERCEL) {
-  const missing = ['PUBLIC_APP_URL', 'PUBLIC_API_URL'].filter((k) => !process.env[k]);
+  const missing = ['PUBLIC_APP_URL'].filter((k) => !process.env[k]);
   if (missing.length) {
     throw new Error(`Не заданы переменные ${missing.join(', ')}. Добавьте их в Vercel → Settings → Environment Variables и пересоберите проект.`);
   }
