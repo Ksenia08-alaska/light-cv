@@ -60,6 +60,7 @@ class Campaign(models.Model):
     # правки общего банка вопросов только для этой кампании: {qid: {hidden, text, options, rubric, trait, reverse}}
     bank_overrides = models.JSONField("Изменения вопросов банка", default=dict, blank=True)
     notify_emails = models.CharField("Кому отправить итоги", max_length=500, blank=True)
+    response_time = models.CharField("Когда кандидату ждать ответа", max_length=120, blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
     published_at = models.DateTimeField(null=True, blank=True)

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { api, ApiError, SITE_URL } from '../../lib/api';
+import { api, API_URL, ApiError, SITE_URL } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { Alert, Field, Loading, Logo } from '../../components/ui';
@@ -65,11 +65,17 @@ export function Login() {
   const [sp] = useSearchParams();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [adminOnly, setAdminOnly] = useState(false);
   const { busy, err, run } = useSubmit();
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    setAdminOnly(false);
     run(async () => {
-      const data = await api('auth/login', { method: 'POST', body: { email, password }, auth: false });
+      const data: any = await api('auth/login', { method: 'POST', body: { email: email.trim(), password }, auth: false });
+      if (!data.organization && data.user?.is_platform_admin) {
+        setAdminOnly(true);
+        return;
+      }
       applyAuth(data);
       nav(sp.get('next') || '/app', { replace: true });
     });
@@ -79,6 +85,12 @@ export function Login() {
       <h1>{t('auth.loginTitle')}</h1>
       <form className="stack" onSubmit={submit}>
         {err && <Alert kind="danger">{err.message}</Alert>}
+        {adminOnly && (
+          <Alert kind="warn">
+            {t('auth.adminAccount')}{' '}
+            <a href={`${API_URL || 'http://localhost:8000'}/admin/`}>{`${API_URL || 'http://localhost:8000'}/admin/`}</a>
+          </Alert>
+        )}
         <Field label={t('auth.email')}>
           <input className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
@@ -109,9 +121,9 @@ export function Signup() {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     run(async () => {
-      const data = await api('auth/signup', { method: 'POST', body: { ...f, language: lang }, auth: false });
+      const data = await api('auth/signup', { method: 'POST', body: { ...f, email: f.email.trim(), language: lang }, auth: false });
       applyAuth(data);
-      nav('/app/campaigns/new', { replace: true });
+      nav('/app', { replace: true });
     });
   };
   return (
@@ -132,6 +144,11 @@ export function Signup() {
         </Field>
         <Field label={t('auth.email')} error={err?.fieldError('email')}>
           <input className="input" type="email" required value={f.email} onChange={set('email')} autoComplete="email" />
+          {(err?.code === 'email_taken') && (
+            <div className="small" style={{ marginTop: 6 }}>
+              <Link to="/login">{t('auth.goLogin')}</Link> · <Link to="/forgot">{t('auth.forgot')}</Link>
+            </div>
+          )}
         </Field>
         <Field label={t('auth.password')} hint={t('auth.passwordHint')} error={err?.fieldError('password') || err?.fieldError('non_field_errors')}>
           <input className="input" type="password" required minLength={8} value={f.password} onChange={set('password')} autoComplete="new-password" />
@@ -277,6 +294,49 @@ export function Invite() {
             {t('auth.accept')}
           </button>
         </form>
+      )}
+    </AuthShell>
+  );
+}
+
+export function Verify() {
+  const { t } = useI18n();
+  const { token } = useParams();
+  const { me, refresh } = useAuth();
+  const [state, setState] = useState<'checking' | 'ok' | 'fail'>('checking');
+  const [msg, setMsg] = useState('');
+  useEffect(() => {
+    api('auth/verify-email', { method: 'POST', body: { token }, auth: false })
+      .then(() => {
+        setState('ok');
+        refresh();
+      })
+      .catch((e: any) => {
+        setState('fail');
+        setMsg(e.message);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+  return (
+    <AuthShell>
+      {state === 'checking' && <p className="muted">{t('verify.checking')}</p>}
+      {state === 'ok' && (
+        <>
+          <h1>{t('verify.ok')}</h1>
+          <p className="muted">{t('verify.okText')}</p>
+          <Link className="btn lg block" to={me ? '/app' : '/login'}>
+            {me ? t('verify.toApp') : t('auth.goLogin')}
+          </Link>
+        </>
+      )}
+      {state === 'fail' && (
+        <>
+          <h1>{t('verify.fail')}</h1>
+          <Alert kind="danger">{msg}</Alert>
+          <Link className="btn lg block" to={me ? '/app' : '/login'}>
+            {me ? t('verify.toApp') : t('auth.goLogin')}
+          </Link>
+        </>
       )}
     </AuthShell>
   );

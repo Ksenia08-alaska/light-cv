@@ -2,6 +2,8 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth import password_validation
+from django.core import signing
+from django.core.cache import cache
 from django.contrib.auth.tokens import default_token_generator
 from django.db import transaction
 from django.utils import timezone
@@ -9,21 +11,25 @@ from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework import serializers, status
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
-from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.exceptions import AuthenticationFailed, NotFound, PermissionDenied, Throttled, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.throttling import AnonRateThrottle
+from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from apps.audit.models import AuditLog
+from apps.audit.service import client_ip
 from apps.audit.service import log as audit
 from apps.recruiting.services import notify
 from apps.recruiting.services.mail import send_mail_safe
 
 from .models import Invitation, Membership, Organization, Plan, User
 from .permissions import HasOrg, caps_for, get_membership, require
+from .signup_checks import email_key, find_duplicates, is_disposable, mask_email
+
+VERIFY_SALT = "lightcv-email-verify"
 
 
 class AuthThrottle(AnonRateThrottle):
@@ -51,6 +57,7 @@ def org_payload(org: Organization):
         "data_retention_days": org.data_retention_days,
         "ai_enabled": org.ai_enabled,
         "notify_new_applications": org.notify_new_applications,
+        "reply_to_email": org.reply_to_email,
         "plan": {
             "code": plan.code,
             "name": plan.name,
@@ -71,7 +78,8 @@ def org_payload(org: Organization):
 def me_payload(user):
     m = get_membership(user)
     return {
-        "user": {"id": user.pk, "email": user.email, "full_name": user.full_name, "language": user.language, "is_platform_admin": user.is_superuser},
+        "user": {"id": user.pk, "email": user.email, "full_name": user.full_name, "language": user.language, "is_platform_admin": user.is_superuser,
+                 "email_verified": user.email_verified, "verification_required": settings.REQUIRE_EMAIL_VERIFICATION and not user.email_verified},
         "role": m.role if m else None,
         "caps": caps_for(m),
         "organization": org_payload(m.organization) if m else None,
@@ -89,10 +97,7 @@ class SignupSerializer(serializers.Serializer):
     country = serializers.CharField(max_length=60, required=False, allow_blank=True)
 
     def validate_email(self, v):
-        v = v.lower()
-        if User.objects.filter(email=v).exists():
-            raise ValidationError("Пользователь с таким email уже зарегистрирован")
-        return v
+        return v.strip().lower()
 
     def validate(self, attrs):
         password_validation.validate_password(attrs["password"], User(email=attrs["email"], full_name=attrs["full_name"]))
@@ -103,6 +108,17 @@ class SignupSerializer(serializers.Serializer):
 @permission_classes([AllowAny])
 @throttle_classes([AuthThrottle])
 def signup(request):
+    raw = str(request.data.get("email", "")).strip().lower()
+    if raw and "@" in raw:
+        if is_disposable(raw):
+            raise ValidationError({"detail": "Одноразовые почтовые ящики не подходят — укажите рабочую почту.", "code": "email_disposable",
+                                   "email": ["Одноразовые почтовые ящики не подходят"]})
+        existing = User.objects.filter(email_key=email_key(raw)).first()
+        if existing:
+            same = existing.email == raw
+            msg = ("Этот email уже зарегистрирован. Войдите или восстановите пароль." if same else
+                   f"Этот почтовый ящик уже зарегистрирован под адресом {mask_email(existing.email)}. Войдите с ним или восстановите пароль.")
+            raise ValidationError({"detail": msg, "code": "email_taken", "email": [msg]})
     s = SignupSerializer(data=request.data)
     s.is_valid(raise_exception=True)
     d = s.validated_data
@@ -111,24 +127,88 @@ def signup(request):
         org = Organization.objects.create(
             name=d["company"], country=d.get("country", ""), plan=trial,
             status=Organization.Status.TRIAL, trial_ends_at=timezone.now() + timedelta(days=settings.TRIAL_DAYS),
+            signup_ip=client_ip(request),
         )
         user = User.objects.create_user(email=d["email"], password=d["password"], full_name=d["full_name"], language=d["language"])
         Membership.objects.create(user=user, organization=org, role=Membership.Role.OWNER)
+        org.risk_flags = find_duplicates(org, user, org.signup_ip)
+        org.save(update_fields=["risk_flags"])
         audit("org.signup", organization=org, user=user, obj=org, request=request)
-        notify.welcome(user, org)
+        notify.welcome(user, org, verify_link(user) if settings.REQUIRE_EMAIL_VERIFICATION else None)
         notify.platform_new_org(user, org)
     return Response({**tokens_for(user), **me_payload(user)}, status=status.HTTP_201_CREATED)
+
+
+# ---------------- подтверждение почты ----------------
+
+def verify_link(user) -> str:
+    token = signing.dumps({"u": user.pk, "e": user.email}, salt=VERIFY_SALT)
+    return f"{settings.APP_URL}/verify/{token}"
+
+
+def require_verified(request):
+    if settings.REQUIRE_EMAIL_VERIFICATION and not request.user.email_verified:
+        raise ValidationError({"detail": f"Сначала подтвердите почту {request.user.email}: откройте ссылку из письма. "
+                                         "Письмо можно отправить ещё раз — кнопка в жёлтой плашке сверху.", "code": "email_unverified"})
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([AuthThrottle])
+def verify_email(request):
+    try:
+        data = signing.loads(str(request.data.get("token", "")), salt=VERIFY_SALT, max_age=settings.EMAIL_VERIFY_DAYS * 86400)
+    except signing.SignatureExpired:
+        raise ValidationError({"detail": "Ссылка устарела. Войдите в кабинет и нажмите «Отправить письмо ещё раз».", "code": "expired"})
+    except signing.BadSignature:
+        raise ValidationError({"detail": "Ссылка недействительна. Скопируйте её из письма целиком.", "code": "invalid"})
+    user = User.objects.filter(pk=data.get("u"), email=data.get("e"), is_active=True).first()
+    if not user:
+        raise ValidationError({"detail": "Ссылка недействительна: адрес почты в учётной записи изменился.", "code": "invalid"})
+    if not user.email_verified:
+        user.email_verified = True
+        user.save(update_fields=["email_verified"])
+        m = get_membership(user)
+        audit("user.email_verified", organization=m.organization if m else None, user=user, request=request)
+    return Response({"ok": True, "email": user.email})
+
+
+class ResendThrottle(UserRateThrottle):
+    scope = "resend"
+    rate = "5/hour"
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@throttle_classes([ResendThrottle])
+def resend_verification(request):
+    u = request.user
+    if u.email_verified:
+        return Response({"ok": True, "already": True})
+    notify.verify_email(u, verify_link(u))
+    return Response({"ok": True})
 
 
 class EmailTokenSerializer(TokenObtainPairSerializer):
     default_error_messages = {"no_active_account": "Неверный email или пароль"}
 
     def validate(self, attrs):
-        attrs["email"] = (attrs.get("email") or "").lower()
-        data = super().validate(attrs)
+        email = (attrs.get("email") or "").strip().lower()
+        attrs["email"] = email
+        key = f"login-fails:{email}"
+        if cache.get(key, 0) >= settings.LOGIN_MAX_FAILS:
+            raise Throttled(detail=f"Слишком много неудачных попыток входа. Подождите {settings.LOGIN_LOCK_MINUTES} минут или восстановите пароль.")
+        try:
+            data = super().validate(attrs)
+        except AuthenticationFailed:
+            cache.set(key, cache.get(key, 0) + 1, settings.LOGIN_LOCK_MINUTES * 60)
+            raise
+        cache.delete(key)
         m = get_membership(self.user)
         if not m and not self.user.is_superuser:
-            raise PermissionDenied("Учётная запись не привязана к организации")
+            if Membership.objects.filter(user=self.user).exists():
+                raise PermissionDenied("Доступ к компании закрыт: вас отключили от команды. Обратитесь к владельцу компании.")
+            raise PermissionDenied("Учётная запись не привязана к компании. Зарегистрируйте компанию или примите приглашение коллеги.")
         data.update(me_payload(self.user))
         return data
 
@@ -140,7 +220,7 @@ class LoginView(TokenObtainPairView):
     def post(self, request, *args, **kwargs):
         resp = super().post(request, *args, **kwargs)
         if resp.status_code == 200:
-            user = User.objects.get(email=request.data.get("email", "").lower())
+            user = User.objects.get(email=str(request.data.get("email", "")).strip().lower())
             m = get_membership(user)
             audit("user.login", organization=m.organization if m else None, user=user, request=request)
         return resp
@@ -177,7 +257,7 @@ def change_password(request):
 @permission_classes([AllowAny])
 @throttle_classes([AuthThrottle])
 def password_reset(request):
-    email = str(request.data.get("email", "")).lower()
+    email = str(request.data.get("email", "")).strip().lower()
     user = User.objects.filter(email=email, is_active=True).first()
     if user:
         uid = urlsafe_base64_encode(force_bytes(user.pk))
@@ -207,7 +287,9 @@ def password_reset_confirm(request):
     pw = request.data.get("password", "")
     password_validation.validate_password(pw, user)
     user.set_password(pw)
+    user.email_verified = True  # ссылка пришла на эту почту — значит, ящик настоящий
     user.save()
+    cache.delete(f"login-fails:{user.email}")
     audit("user.password_reset", user=user, request=request)
     return Response({**tokens_for(user), **me_payload(user)})
 
@@ -243,6 +325,9 @@ def invitation_accept(request, token):
             password_validation.validate_password(pw, User(email=inv.email))
             user = User.objects.create_user(email=inv.email, password=pw, full_name=str(request.data.get("full_name", ""))[:200],
                                             language=request.data.get("language", "ru") if request.data.get("language") in {"ru", "en"} else "ru")
+        if not user.email_verified:
+            user.email_verified = True  # приглашение пришло на эту почту
+            user.save(update_fields=["email_verified"])
         Membership.objects.update_or_create(user=user, defaults={"organization": inv.organization, "role": inv.role, "is_active": True})
         inv.accepted_at = timezone.now()
         inv.save(update_fields=["accepted_at"])
@@ -255,7 +340,7 @@ def invitation_accept(request, token):
 class OrgSerializer(serializers.ModelSerializer):
     class Meta:
         model = Organization
-        fields = ["name", "country", "website", "data_retention_days", "ai_enabled", "notify_new_applications"]
+        fields = ["name", "country", "website", "data_retention_days", "ai_enabled", "notify_new_applications", "reply_to_email"]
 
     def validate_data_retention_days(self, v):
         if not 30 <= v <= 1095:
@@ -338,6 +423,7 @@ def _send_invite(inv: Invitation, inviter):
 @permission_classes([HasOrg])
 def invite(request):
     require(request, "manage_team")
+    require_verified(request)
     org = request.org
     email = str(request.data.get("email", "")).strip().lower()
     role = request.data.get("role", Membership.Role.RECRUITER)

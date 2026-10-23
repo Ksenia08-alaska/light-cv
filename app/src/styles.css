@@ -1538,3 +1538,32 @@ table.table {
   .wrow { grid-template-columns: 1fr 72px; }
   .wrow > span { grid-column: 1 / -1; }
 }
+
+/* ---------- приветствие ---------- */
+.welcome { max-width: 680px; margin: 24px auto; padding: clamp(24px, 4vw, 40px); display: grid; gap: 12px; justify-items: start; }
+.welcome h1 { margin: 6px 0 0; font-size: clamp(1.4rem, 3vw, 1.9rem); }
+.welcome p { margin: 0; }
+.welcome__steps { margin: 4px 0 10px; padding-left: 22px; display: grid; gap: 8px; font-weight: 600; }
+.welcome__steps li::marker { color: var(--blue-500); font-weight: 800; }
+
+/* ---------- чек-лист запуска ---------- */
+.checklist { display: grid; gap: 8px; margin: 12px 0 14px; padding: 0; list-style: none; }
+.checklist li { display: flex; gap: 10px; align-items: flex-start; font-size: 0.92rem; }
+.checklist .ic { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 800; }
+.checklist .ok .ic { background: var(--green-bg); color: var(--green); }
+.checklist .todo .ic { background: var(--red-bg); color: var(--red); }
+.checklist .rec .ic { background: var(--amber-bg); color: var(--amber); }
+.checklist a { font-weight: 700; margin-left: 6px; }
+
+/* ---------- панель сохранения ---------- */
+.savebar { position: sticky; bottom: 12px; z-index: 20; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px; border-radius: 14px; background: var(--navy-900); color: #fff; box-shadow: var(--shadow-lg); }
+.savebar .btn.secondary { background: transparent; color: #fff; border-color: rgba(255,255,255,.3); }
+details.more > summary { cursor: pointer; list-style: none; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::before { content: '▸'; color: var(--muted); }
+details.more[open] > summary::before { content: '▾'; }
+.fit__label { font-weight: 700; }
+.fit.strong .fit__label { color: var(--green); }
+.fit.good .fit__label { color: var(--blue-600); }
+.fit.mid .fit__label { color: var(--amber); }
+.fit.weak .fit__label { color: var(--red); }

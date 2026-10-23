@@ -15,6 +15,26 @@ export default function Dashboard() {
   if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
   const d = q.data;
   const name = (me?.user.full_name || '').split(' ')[0] || me?.user.email;
+  const isNew = d.campaigns.active + d.campaigns.draft + d.campaigns.closed === 0;
+  if (isNew)
+    return (
+      <div className="welcome card">
+        <Sparkles size={30} color="#F7C948" />
+        <h1>{t('welcome.title', { name: name || '' })}</h1>
+        <p className="muted">{t('welcome.text')}</p>
+        <ol className="welcome__steps">
+          <li>{t('welcome.s1')}</li>
+          <li>{t('welcome.s2')}</li>
+          <li>{t('welcome.s3')}</li>
+        </ol>
+        {can('edit_campaigns') && (
+          <Link className="btn lg" to="/app/campaigns/new">
+            <Plus size={18} />
+            {t('welcome.cta')}
+          </Link>
+        )}
+      </div>
+    );
   return (
     <>
       <div className="page-head">

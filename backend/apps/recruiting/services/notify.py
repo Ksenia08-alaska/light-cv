@@ -1,10 +1,14 @@
 """
 Все уведомления платформы в одном месте.
 
-Компании:   приветствие после регистрации, новый кандидат прошёл анкету, итоги кампании,
-            запрос кандидата по данным, пробный период скоро закончится / закончился.
+Компании:   приветствие и подтверждение почты, новый кандидат прошёл анкету, итоги кампании,
+            запрос кандидата по данным, доступ заканчивается (за 3 дня, за 1 день, в день окончания),
+            тариф активирован/продлён.
 Кандидату:  анкета получена, ответ работодателя (если работодатель решил сообщить), запрос по данным принят.
-Команде Light CV (PLATFORM_NOTIFY_EMAILS): новая компания, заявка с сайта, пробный период закончился.
+            Письма кандидату приходят от имени компании («Компания (через Light CV)»), а ответ кандидата
+            уходит на почту компании (Reply-To), а не на адрес платформы.
+Команде Light CV (PLATFORM_NOTIFY_EMAILS): новая компания (с признаками повторной регистрации),
+            заявка с сайта, платный доступ заканчивается через 3 дня, доступ компании закончился.
 """
 
 from __future__ import annotations
@@ -42,7 +46,22 @@ def _platform(subject: str, **kw):
 
 # ---------------- компания ----------------
 
-def welcome(user, org):
+def verify_email(user, link: str):
+    ru = user.language != "en"
+    send_later(
+        "Подтвердите почту — Light CV" if ru else "Confirm your email — Light CV",
+        [user.email],
+        lang="ru" if ru else "en",
+        title="Подтвердите почту" if ru else "Confirm your email",
+        lines=["Нажмите кнопку, чтобы подтвердить, что это ваш адрес. Без подтверждения нельзя опубликовать анкету и пригласить коллег." if ru
+               else "Click the button to confirm this is your address. You need it to publish questionnaires and invite colleagues."],
+        button=("Подтвердить почту" if ru else "Confirm email", link),
+        note=f"Ссылка действует {settings.EMAIL_VERIFY_DAYS} дней. Если вы не регистрировались в Light CV, просто удалите письмо." if ru
+        else f"The link is valid for {settings.EMAIL_VERIFY_DAYS} days. If you didn't sign up, ignore this email.",
+    )
+
+
+def welcome(user, org, verify_link: str | None = None):
     ru = user.language != "en"
     send_later(
         "Добро пожаловать в Light CV" if ru else "Welcome to Light CV",
@@ -57,7 +76,9 @@ def welcome(user, org):
             "How to start:\n1. Create a campaign and describe the vacancy.\n2. Review the questions and confirm the role criteria.\n"
             "3. Publish and send the link to candidates.",
         ],
-        button=("Открыть кабинет" if ru else "Open dashboard", _app_link("/app")),
+        button=("Подтвердить почту и начать" if ru else "Confirm email and start", verify_link) if verify_link
+        else ("Открыть кабинет" if ru else "Open dashboard", _app_link("/app")),
+        note=("Кнопка подтверждает вашу почту. Ссылка действует 7 дней." if ru else "The button confirms your email. Valid for 7 days.") if verify_link else "",
     )
 
 
@@ -100,6 +121,20 @@ def campaign_closed(campaign, link: str, expires_at, emails: list[str]):
     )
 
 
+def company_sender(org, user=None) -> dict:
+    """Письма кандидату — от имени компании; ответ кандидата уходит на почту компании."""
+    reply = org.reply_to_email or (user.email if user else "") or next(iter(team_emails(org, ("owner",))), "")
+    return {
+        "from_name": f"{org.name} (через Light CV)",
+        "reply_to": reply or None,
+    }
+
+
+def _candidate_footer(org, ru=True) -> str:
+    return (f"Письмо отправлено компанией «{org.name}» через платформу Light CV. Чтобы написать компании, просто ответьте на это письмо."
+            if ru else f"Sent by “{org.name}” via Light CV. To write to the company, simply reply to this email.")
+
+
 def data_request(req, app):
     org = app.campaign.organization
     send_later(
@@ -120,36 +155,58 @@ def data_request(req, app):
             title="Ваш запрос получен" if ru else "We received your request",
             lines=[f"Компания «{org.name}» получила ваш запрос: {req.get_kind_display().lower()}. Ответ придёт на этот адрес или по телефону." if ru
                    else f"“{org.name}” has received your request. You will get an answer by email or phone."],
+            footer=_candidate_footer(org, ru),
+            **company_sender(org),
         )
 
 
-def trial_ending(org, days_left: int):
-    owner = team_emails(org, ("owner",))
+def _owners(org) -> list[str]:
+    return team_emails(org, ("owner", "admin"))
+
+
+def access_ending(org, kind: str, when: str, end):
+    """kind: trial | paid; when: 3d | 1d | ended."""
+    plan = org.effective_plan().name
+    date = f"{timezone.localtime(end):%d.%m.%Y}"
+    trial = kind == "trial"
+    what = "Пробный период" if trial else f"Подписка «{plan}»"
+    if when == "ended":
+        subject = f"{what} закончился" if trial else f"{what} закончилась"
+        lines = [f"{what} компании «{org.name}» {'закончился' if trial else 'закончилась'} {date}.",
+                 "Все кампании, кандидаты и результаты сохранены. Но новые анкеты кандидаты заполнить не смогут, а новые кампании не запустятся.",
+                 "Чтобы продолжить, выберите тариф — ответьте на это письмо, и мы всё подключим."]
+    else:
+        left = "через 3 дня" if when == "3d" else "завтра"
+        subject = f"{what} заканчивается {left}"
+        lines = [f"{what} компании «{org.name}» действует до {date} — это {left}.",
+                 "После окончания данные сохранятся, но кандидаты не смогут проходить анкеты, а активные кампании перестанут принимать отклики.",
+                 "Чтобы не было перерыва, продлите доступ — ответьте на это письмо или откройте раздел «Тариф»."]
     send_later(
-        f"Пробный период закончится через {days_left} дн.",
-        owner,
-        title=f"Пробный период «{org.name}» скоро закончится",
-        lines=[f"Осталось дней: {days_left}. После окончания кампании и кандидаты сохранятся, но новые анкеты будут недоступны.",
-               "Чтобы продолжить работу, выберите тариф — напишите нам, ответив на это письмо, или через кабинет."],
+        subject,
+        _owners(org),
+        title=subject,
+        lines=lines,
         button=("Открыть тарифы", _app_link("/app/settings?tab=plan")),
         reply_to=(settings.PLATFORM_NOTIFY_EMAILS or [None])[0],
     )
+    if when == "ended" or (when == "3d" and not trial):
+        status = "закончился" if when == "ended" else "заканчивается через 3 дня"
+        _platform(
+            f"Light CV: {what.lower()} {status} — {org.name}",
+            title=f"{org.name}: {what.lower()} {status}",
+            lines=[f"Владелец: {', '.join(team_emails(org, ('owner',)))}", f"Дата окончания: {date}",
+                   f"Кампаний: {org.campaigns.count()}, анкет в этом месяце: {org.completed_this_month()}"],
+            button=("Открыть компанию в админке", _admin_link(f"accounts/organization/{org.pk}/change/")),
+        )
 
 
-def trial_ended(org):
+def plan_activated(org, until, what: str):
     send_later(
-        "Пробный период закончился",
+        f"{what} — Light CV",
         team_emails(org, ("owner",)),
-        title=f"Пробный период «{org.name}» закончился",
-        lines=["Все данные сохранены. Чтобы снова принимать кандидатов, выберите тариф."],
-        button=("Открыть тарифы", _app_link("/app/settings?tab=plan")),
-        reply_to=(settings.PLATFORM_NOTIFY_EMAILS or [None])[0],
-    )
-    _platform(
-        f"Light CV: закончился пробный период — {org.name}",
-        title=f"Пробный период закончился: {org.name}",
-        lines=[f"Владелец: {', '.join(team_emails(org, ('owner',)))}", f"Завершено кампаний: {org.campaigns.count()}"],
-        button=("Открыть компанию в админке", _admin_link(f"accounts/organization/{org.pk}/change/")),
+        title=what,
+        lines=[f"Компания «{org.name}»: доступ к Light CV открыт до {timezone.localtime(until):%d.%m.%Y}.", f"Тариф: {org.effective_plan().name}."],
+        button=("Открыть кабинет", _app_link("/app")),
     )
 
 
@@ -160,18 +217,23 @@ def candidate_submitted(app):
     if not cand.email:
         return
     ru = cand.language != "en"
-    org = app.campaign.organization.name
+    org_obj = app.campaign.organization
+    org = org_obj.name
+    wait = (app.campaign.response_time or "").strip()
     send_later(
         f"Анкета отправлена — {org}" if ru else f"Your answers were sent — {org}",
         [cand.email],
         lang="ru" if ru else "en",
         title=f"Спасибо, {cand.full_name.split(' ')[0]}! Ваша анкета отправлена" if ru else f"Thank you, {cand.full_name.split(' ')[0]}! Your answers were sent",
         lines=[
-            f"Компания «{org}» получила ваши ответы на вакансию «{app.campaign.title}». Ожидайте обратной связи." if ru
-            else f"“{org}” has received your answers for “{app.campaign.title}”. Please wait for feedback.",
+            f"Компания «{org}» получила ваши ответы на вакансию «{app.campaign.title}». Ожидайте обратной связи"
+            + (f" — {wait}." if wait else ".") if ru
+            else f"“{org}” has received your answers for “{app.campaign.title}”. Please wait for feedback" + (f" — {wait}." if wait else "."),
             "Решение принимает человек. Вы можете запросить пересмотр, исправление или удаление данных — эти кнопки были на экране после отправки анкеты." if ru
             else "A person makes the decision. You can request a review, correction or deletion of your data from the screen shown after submitting.",
         ],
+        footer=_candidate_footer(org_obj, ru),
+        **company_sender(org_obj),
     )
 
 
@@ -185,17 +247,21 @@ DECISION_DEFAULTS = {
 }
 
 
-def candidate_decision(app, decision: str, message: str = "") -> bool:
+def candidate_decision(app, decision: str, message: str = "", user=None) -> bool:
     cand = app.candidate
     if not cand.email or decision not in DECISION_DEFAULTS:
         return False
-    org = app.campaign.organization.name
+    org_obj = app.campaign.organization
+    org = org_obj.name
     subject, default = DECISION_DEFAULTS[decision]
+    sign = f"С уважением,\n{user.full_name + ', ' if user and user.full_name else ''}{org}"
     send_later(
         f"{subject} — {org}",
         [cand.email],
         title=subject,
-        lines=[f"Здравствуйте, {cand.full_name.split(' ')[0]}!", (message or default).strip(), f"С уважением, {org}"],
+        lines=[f"Здравствуйте, {cand.full_name.split(' ')[0]}!", (message or default).strip(), sign],
+        footer=_candidate_footer(org_obj),
+        **company_sender(org_obj, user),
     )
     return True
 
@@ -203,10 +269,15 @@ def candidate_decision(app, decision: str, message: str = "") -> bool:
 # ---------------- команда Light CV ----------------
 
 def platform_new_org(user, org):
+    flags = org.risk_flags or []
+    warn = ["⚠ Возможная повторная регистрация:"] + [f"• {f['text']}" for f in flags] + [
+        "Если это тот же человек ради нового пробного периода — в админке выберите компанию → действие «Завершить пробный период сейчас»."
+    ] if flags else []
     _platform(
-        f"Light CV: новая компания — {org.name}",
+        f"Light CV: {'⚠ возможный повтор — ' if flags else ''}новая компания — {org.name}",
         title=f"Новая компания: {org.name}",
-        lines=[f"Владелец: {user.full_name} <{user.email}>", f"Страна: {org.country or '—'}", f"Пробный период до {timezone.localtime(org.trial_ends_at):%d.%m.%Y}" if org.trial_ends_at else ""],
+        lines=[f"Владелец: {user.full_name} <{user.email}>", f"Страна: {org.country or '—'}", f"IP: {org.signup_ip or '—'}",
+               f"Пробный период до {timezone.localtime(org.trial_ends_at):%d.%m.%Y}" if org.trial_ends_at else ""] + warn,
         button=("Открыть в админке", _admin_link(f"accounts/organization/{org.pk}/change/")),
     )
 
@@ -221,16 +292,34 @@ def platform_new_lead(lead):
     )
 
 
-def check_trials():
-    """Напоминания о пробном периоде. Вызывается фоновой задачей раз в несколько часов."""
+def check_expiry():
+    """Напоминания об окончании доступа: за 3 дня, за 1 день и в день окончания. Вызывается раз в час."""
     from apps.accounts.models import Organization
 
     now = timezone.now()
-    for org in Organization.objects.filter(status=Organization.Status.TRIAL, trial_ends_at__isnull=False):
-        left = (org.trial_ends_at - now).total_seconds() / 86400
-        if 0 < left <= 3 and org.trial_notice == "":
-            trial_ending(org, max(1, round(left)))
-            Organization.objects.filter(pk=org.pk).update(trial_notice="soon")
-        elif left <= 0 and org.trial_notice != "ended":
-            trial_ended(org)
-            Organization.objects.filter(pk=org.pk).update(trial_notice="ended")
+    for org in Organization.objects.exclude(status=Organization.Status.SUSPENDED):
+        if org.status == Organization.Status.TRIAL and org.trial_ends_at:
+            kind, end = "trial", org.trial_ends_at
+        elif org.status == Organization.Status.ACTIVE and org.paid_until:
+            kind, end = "paid", org.paid_until
+        else:
+            continue
+        left = (end - now).total_seconds() / 86400
+        if left > 3:
+            continue
+        when = "ended" if left <= 0 else "1d" if left <= 1 else "3d"
+        key = f"{kind}:{end.date().isoformat()}"  # продление меняет дату — напоминания начинаются заново
+        sent = list((org.expiry_notices or {}).get(key, []))
+        if when in sent or (when == "3d" and "1d" in sent):
+            continue
+        if left <= 0 and (now - end).days > 2:
+            # давно закончилось (например, до запуска напоминаний) — не засыпаем старыми письмами
+            sent.append("ended")
+        else:
+            access_ending(org, kind, when, end)
+            sent.append(when)
+        Organization.objects.filter(pk=org.pk).update(expiry_notices={key: sent})
+
+
+# совместимость со старым именем задачи
+check_trials = check_expiry

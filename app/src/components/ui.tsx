@@ -205,14 +205,20 @@ export function Fit({ value, low, high, insufficient, size }: { value?: number |
       </span>
     );
   }
+  const tone = fitTone(value);
+  const hasRange = size === 'lg' && low !== undefined && low !== null && high !== undefined && high !== null;
   return (
-    <span className={`fit ${fitTone(value)}`}>
+    <span className={`fit ${tone} ${size === 'lg' ? 'lg' : ''}`} title={low != null && high != null ? t('fit.range', { a: Math.round(low), b: Math.round(high) }) : undefined}>
       <b style={size === 'lg' ? { fontSize: 34 } : undefined}>{Math.round(value)}</b>
-      {low !== undefined && low !== null && high !== undefined && high !== null && (
-        <small>
-          {Math.round(low)}–{Math.round(high)}
-        </small>
-      )}
+      <small>
+        {t('fit.of')} · <span className="fit__label">{t(`fit.${tone}`)}</span>
+        {hasRange && (
+          <>
+            <br />
+            {t('fit.range', { a: Math.round(low!), b: Math.round(high!) })}
+          </>
+        )}
+      </small>
     </span>
   );
 }

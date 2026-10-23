@@ -37,6 +37,9 @@ class User(AbstractUser):
     email = models.EmailField("Email", unique=True)
     full_name = models.CharField("Имя и фамилия", max_length=200, blank=True)
     language = models.CharField("Язык интерфейса", max_length=5, default="ru")
+    email_verified = models.BooleanField("Почта подтверждена", default=False)
+    # «отпечаток» ящика: у Gmail точки и +метки не различаются — второй раз тот же ящик не зарегистрировать
+    email_key = models.CharField(max_length=254, blank=True, db_index=True)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS: list[str] = []
@@ -48,6 +51,13 @@ class User(AbstractUser):
 
     def __str__(self):
         return self.full_name or self.email
+
+    def save(self, *args, **kwargs):
+        from .signup_checks import email_key
+
+        self.email = (self.email or "").strip().lower()
+        self.email_key = email_key(self.email)
+        super().save(*args, **kwargs)
 
 
 class Plan(models.Model):
@@ -86,7 +96,11 @@ class Organization(models.Model):
     data_retention_days = models.PositiveIntegerField("Срок хранения данных кандидатов, дней", default=180)
     ai_enabled = models.BooleanField("Использовать ИИ", default=True)
     notify_new_applications = models.BooleanField("Письмо о каждом новом кандидате", default=True)
-    trial_notice = models.CharField("Отправленное напоминание о пробном периоде", max_length=10, blank=True)
+    reply_to_email = models.EmailField("Почта для ответов кандидатов", blank=True,
+                                       help_text="Если пусто — ответ кандидата придёт тому, кто принял решение")
+    expiry_notices = models.JSONField("Отправленные напоминания об окончании доступа", default=dict, blank=True)
+    signup_ip = models.GenericIPAddressField("IP при регистрации", null=True, blank=True)
+    risk_flags = models.JSONField("Признаки повторной регистрации", default=list, blank=True)
     admin_notes = models.TextField("Заметки администратора платформы", blank=True)
     created_at = models.DateTimeField("Создана", auto_now_add=True)
 

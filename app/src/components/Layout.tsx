@@ -12,6 +12,7 @@ export default function Layout() {
   const { me, logout, can } = useAuth();
   const { t, lang, setLang } = useI18n();
   const [open, setOpen] = useState(false);
+  const [resent, setResent] = useState(false);
   const loc = useLocation();
   const org = me!.organization;
   const reqs = useQuery({ queryKey: ['requests'], queryFn: () => api<any[]>('org/data-requests'), enabled: can('data_requests'), staleTime: 60000 });
@@ -33,6 +34,28 @@ export default function Layout() {
 
   const banner = (() => {
     if (!org) return null;
+    if (me!.user.verification_required && !['trial_expired', 'paid_expired', 'suspended'].includes(org.access_state))
+      return (
+        <div className="banner">
+          {t('verify.banner', { email: me!.user.email })}
+          <span className="spacer" />
+          {resent ? (
+            <b className="small">{t('verify.sent')}</b>
+          ) : (
+            <button
+              className="btn sm"
+              style={{ background: 'var(--navy-800)', color: '#fff' }}
+              onClick={() =>
+                api('auth/resend-verification', { method: 'POST' })
+                  .then(() => setResent(true))
+                  .catch(() => setResent(true))
+              }
+            >
+              {t('verify.resend')}
+            </button>
+          )}
+        </div>
+      );
     if (org.access_state === 'trial')
       return (
         <div className="banner">

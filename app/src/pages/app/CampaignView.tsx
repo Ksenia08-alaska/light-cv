@@ -6,7 +6,7 @@ import { api, ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { copy, fmtDate } from '../../lib/format';
-import { Alert, Bar, Confirm, Empty, ErrorBox, Field, Fit, IntegrityBadge, Loading, Modal, PipelineBadge, Tabs, useToast } from '../../components/ui';
+import { Alert, Confirm, Empty, ErrorBox, Field, Fit, IntegrityBadge, Loading, Modal, PipelineBadge, Tabs, useToast } from '../../components/ui';
 import { StatusBadge } from './Campaigns';
 import { AddRole, RoleEditor, SettingsForm } from './CampaignParts';
 import { QuestionCategories } from './QuestionBank';
@@ -22,7 +22,7 @@ export default function CampaignView() {
   const { id } = useParams();
   const cid = Number(id);
   const { t, lang } = useI18n();
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const [sp, setSp] = useSearchParams();
   const tab = (sp.get('tab') as Tab) || 'overview';
   const setTab = (v: Tab) => setSp({ tab: v }, { replace: true });
@@ -63,7 +63,6 @@ export default function CampaignView() {
     setTab(v);
   };
   const link = stats.data?.link || `${window.location.origin}/c/${c.public_token}`;
-  const unconfirmed = c.roles.filter((r: any) => !r.criteria_confirmed);
   const showTeam = c.kind === 'team' || c.roles.length > 1;
 
   const tabs: { key: Tab; label: string }[] = [
@@ -97,7 +96,17 @@ export default function CampaignView() {
             </button>
           )}
           {can('edit_campaigns') && c.status !== 'active' && (
-            <button className="btn" disabled={action.isPending} onClick={() => action.mutate('publish')}>
+            <button
+              className="btn"
+              disabled={action.isPending}
+              onClick={() => {
+                if (launchReady(c, me)) action.mutate('publish');
+                else {
+                  setTab('setup');
+                  setTimeout(() => document.getElementById('launch')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 400);
+                }
+              }}
+            >
               <Play size={16} />
               {t('camp.publish')}
             </button>
@@ -111,21 +120,14 @@ export default function CampaignView() {
         </div>
       </div>
 
-      {c.status === 'draft' && unconfirmed.length > 0 && (
-        <div className="mb">
-          <Alert kind="warn">
-            {t('camp.unconfirmed')}: {unconfirmed.map((r: any) => r.title).join(', ')} —{' '}
-            <a href="#" onClick={(e) => (e.preventDefault(), setTab('setup'))}>
-              {t('camp.setup')}
-            </a>
-          </Alert>
-        </div>
-      )}
 
       <Tabs tabs={tabs} value={tab} onChange={onTab} />
 
       {tab === 'overview' && (
         <div className="stack">
+          {c.status === 'draft' && can('edit_campaigns') && (
+            <Launch campaign={c} pending={action.isPending} onPublish={() => action.mutate('publish')} onGo={() => setTab('setup')} />
+          )}
           <div className="card">
             <h3>{t('camp.link')}</h3>
             <p className="small muted">{t('camp.linkHint')}</p>
@@ -232,7 +234,7 @@ export default function CampaignView() {
 
       {tab === 'candidates' && <CandidatesTable campaign={c} />}
       {tab === 'team' && <TeamBuilder campaign={c} />}
-      {tab === 'setup' && <Setup campaign={c} />}
+      {tab === 'setup' && <Setup campaign={c} pending={action.isPending} onPublish={() => action.mutate('publish')} />}
 
       <Confirm open={confirmClose} text={t('camp.closeConfirm')} onClose={() => setConfirmClose(false)} onConfirm={() => action.mutate('close')} />
       <Confirm open={confirmDelete} danger text={`${t('camp.deleteDraft')}?`} onClose={() => setConfirmDelete(false)} onConfirm={() => del.mutate()} />
@@ -325,7 +327,9 @@ function CandidatesTable({ campaign }: { campaign: any }) {
           ))}
         </select>
         <select className="select" value={integrity} onChange={(e) => setIntegrity(e.target.value)} style={{ width: 'auto' }}>
-          <option value="">Integrity: {t('common.all')}</option>
+          <option value="">
+            {t('cand.integrity')}: {t('common.all')}
+          </option>
           {['low', 'review', 'high'].map((p) => (
             <option key={p} value={p}>
               {t(`int.${p}`)}
@@ -356,7 +360,6 @@ function CandidatesTable({ campaign }: { campaign: any }) {
                 <th>#</th>
                 <th>{t('cand.name')}</th>
                 <th>{t('cand.fit')}</th>
-                <th style={{ minWidth: 120 }}>{t('cand.confidence')}</th>
                 <th>{t('cand.required')}</th>
                 <th>{t('cand.cognitive')}</th>
                 <th>{t('cand.integrity')}</th>
@@ -385,7 +388,6 @@ function CandidatesTable({ campaign }: { campaign: any }) {
                       </div>
                     </td>
                     <td>{done ? <Fit value={r.fit} low={r.low} high={r.high} insufficient={r.insufficient} /> : '—'}</td>
-                    <td>{done && r.confidence != null ? <Bar value={r.confidence * 100} /> : '—'}</td>
                     <td className="small">{r.required_met ?? '—'}</td>
                     <td className="small">{r.cognitive != null ? `${Math.round(r.cognitive)}%` : '—'}</td>
                     <td>{done ? <IntegrityBadge level={r.integrity} /> : '—'}</td>
@@ -512,7 +514,7 @@ function TeamBuilder({ campaign }: { campaign: any }) {
   );
 }
 
-function Setup({ campaign }: { campaign: any }) {
+function Setup({ campaign, onPublish, pending }: { campaign: any; onPublish: () => void; pending: boolean }) {
   const { t } = useI18n();
   const qc = useQueryClient();
   const toast = useToast();
@@ -529,10 +531,13 @@ function Setup({ campaign }: { campaign: any }) {
     include_profile: c.include_profile,
     include_open: c.include_open,
     notify_emails: c.notify_emails,
+    response_time: c.response_time || '',
     weights: c.weights,
   });
   const [v, setV] = useState(pick(campaign));
   useEffect(() => setV(pick(campaign)), [campaign]);
+  const dirty = JSON.stringify(v) !== JSON.stringify(pick(campaign));
+  const wsum = Object.values(v.weights || {}).reduce((a: number, b: any) => a + Number(b), 0);
   const save = useMutation({
     mutationFn: () => api(`campaigns/${campaign.id}`, { method: 'PATCH', body: { ...v, deadline: v.deadline ? new Date(v.deadline).toISOString() : null } }),
     onSuccess: () => {
@@ -553,14 +558,15 @@ function Setup({ campaign }: { campaign: any }) {
   return (
     <div className="stack" style={{ maxWidth: 940 }}>
       {campaign.kind !== 'pool' && (
-        <div className="stack">
+        <div className="stack" id="roles">
           <h3>{t('wiz.step.roles')}</h3>
           {campaign.roles.map((r: any, i: number) => (
-            <RoleEditor key={r.id} role={r} campaignId={campaign.id} kind={campaign.kind} lang={campaign.language} canDelete={campaign.roles.length > 1} defaultOpen={i === 0 && !r.criteria_confirmed} />
+            <RoleEditor key={r.id} role={r} campaignId={campaign.id} kind={campaign.kind} lang={campaign.language} canDelete={campaign.roles.length > 1} defaultOpen={!r.criteria_confirmed || (i === 0 && campaign.roles.length === 1 && campaign.status === 'draft')} />
           ))}
           {campaign.kind === 'team' && <AddRole campaignId={campaign.id} />}
         </div>
       )}
+      <div id="questions" />
       <QuestionCategories
         campaign={campaign}
         flags={v}
@@ -569,7 +575,7 @@ function Setup({ campaign }: { campaign: any }) {
           flag.mutate({ [k]: val });
         }}
       />
-      <div className="card stack">
+      <div className="card stack" id="basics">
         <h3>{t('wiz.step.basics')}</h3>
         <Field label={t('wiz.titleLabel')}>
           <input className="input" value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} />
@@ -577,16 +583,94 @@ function Setup({ campaign }: { campaign: any }) {
         <Field label={t('wiz.description')}>
           <textarea className="textarea" value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} />
         </Field>
-        <Field label={t('camp.deadline')}>
-          <input className="input" type="datetime-local" value={v.deadline} onChange={(e) => setV({ ...v, deadline: e.target.value })} />
-        </Field>
+        <div className="form-grid">
+          <Field label={t('camp.deadline')}>
+            <input className="input" type="datetime-local" value={v.deadline} onChange={(e) => setV({ ...v, deadline: e.target.value })} />
+          </Field>
+          {campaign.kind !== 'pool' && (
+            <Field label={t('wiz.responseTime')} hint={t('wiz.responseTimeHint')}>
+              <input className="input" value={v.response_time} placeholder={t('wiz.responseTimePh')} onChange={(e) => setV({ ...v, response_time: e.target.value })} />
+            </Field>
+          )}
+        </div>
       </div>
       <SettingsForm value={v} onChange={setV} />
-      <div className="row">
-        <button className="btn" disabled={save.isPending} onClick={() => save.mutate()}>
-          {t('common.save')}
-        </button>
-      </div>
+      {campaign.status === 'draft' && <Launch campaign={campaign} pending={pending} onPublish={onPublish} dirty={dirty} />}
+      {dirty && (
+        <div className="savebar">
+          <b className="small">{t('save.dirty')}</b>
+          <span className="spacer" />
+          <button className="btn secondary sm" onClick={() => setV(pick(campaign))}>
+            {t('save.discard')}
+          </button>
+          <button className="btn sm" disabled={save.isPending || wsum !== 100} onClick={() => save.mutate()}>
+            {t('common.save')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function launchReady(c: any, me: any) {
+  const rolesOk = c.kind === 'pool' || (c.roles.length > 0 && c.roles.every((r: any) => r.criteria_confirmed));
+  return rolesOk && !me?.user?.verification_required && !!me?.organization?.can_operate;
+}
+
+function Launch({ campaign: c, onPublish, pending, onGo, dirty }: { campaign: any; onPublish: () => void; pending: boolean; onGo?: () => void; dirty?: boolean }) {
+  const { t } = useI18n();
+  const { me } = useAuth();
+  const unconfirmed = c.roles.filter((r: any) => !r.criteria_confirmed);
+  const tasks = (c.questions || []).filter((q: any) => q.component === 'work_sample' && !q.hidden).length;
+  const ready = launchReady(c, me);
+  const go = (id: string) => {
+    onGo?.();
+    setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), onGo ? 400 : 0);
+  };
+  type Item = { key: string; state: 'ok' | 'todo' | 'rec'; text: string; target?: string };
+  const items: Item[] = [
+    { key: 'description', state: (c.description || '').trim().length >= 20 ? 'ok' : 'rec', text: t('check.description'), target: 'basics' },
+    ...(c.kind !== 'pool'
+      ? [
+          {
+            key: 'roles',
+            state: (unconfirmed.length === 0 && c.roles.length > 0 ? 'ok' : 'todo') as Item['state'],
+            text: unconfirmed.length ? t('check.rolesTodo', { roles: unconfirmed.map((r: any) => r.title).join(', ') }) : t('check.roles'),
+            target: 'roles',
+          },
+          { key: 'tasks', state: (tasks > 0 ? 'ok' : 'rec') as Item['state'], text: t('check.tasks'), target: 'questions' },
+        ]
+      : []),
+    { key: 'email', state: me?.user?.verification_required ? 'todo' : 'ok', text: t(me?.user?.verification_required ? 'check.emailTodo' : 'check.email', { email: me?.user?.email || '' }) },
+    { key: 'plan', state: me?.organization?.can_operate ? 'ok' : 'todo', text: t('check.plan'), target: undefined },
+  ];
+  return (
+    <div className="card" id="launch">
+      <h3>{t('check.title')}</h3>
+      <ul className="checklist">
+        {items.map((i) => (
+          <li key={i.key} className={i.state}>
+            <span className="ic">{i.state === 'ok' ? '✓' : i.state === 'todo' ? '!' : '•'}</span>
+            <span>
+              {i.text}
+              {i.state === 'rec' && <span className="tiny muted"> ({t('check.recommended')})</span>}
+              {i.state !== 'ok' && i.target && (
+                <a href="#" onClick={(e) => (e.preventDefault(), go(i.target!))}>
+                  {t('check.go')} →
+                </a>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="small muted" style={{ margin: '0 0 12px' }}>
+        {ready ? t('check.ready') : t('check.notReady')} {t('check.after')}
+      </p>
+      <button className="btn" disabled={!ready || pending || dirty} onClick={onPublish}>
+        <Play size={16} />
+        {t('camp.publish')}
+      </button>
+      {dirty && <span className="small muted" style={{ marginLeft: 10 }}>{t('save.dirty')}</span>}
     </div>
   );
 }

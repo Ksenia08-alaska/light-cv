@@ -23,6 +23,7 @@ const DEFAULTS = {
   include_profile: true,
   include_open: true,
   notify_emails: '',
+  response_time: '',
   weights: { work_sample: 35, interview: 25, cognitive: 15, experience: 10, profile: 10, motivation: 5 },
 };
 
@@ -100,6 +101,11 @@ export default function CampaignNew() {
             <Field label={t('wiz.description')} className="full">
               <textarea className="textarea" value={v.description} placeholder={t('wiz.descriptionPh')} onChange={(e) => setV({ ...v, description: e.target.value })} />
             </Field>
+            {v.kind === 'single' && (
+              <Field label={t('wiz.position')} hint={t('wiz.positionHint')} className="full">
+                <input className="input" value={roles[0]} placeholder={t('wiz.positionPh')} onChange={(e) => setRoles([e.target.value])} />
+              </Field>
+            )}
             {v.kind === 'team' && (
               <Field label={t('camp.rolesSummary')} className="full">
                 <div className="stack" style={{ gap: 8 }}>
@@ -122,6 +128,11 @@ export default function CampaignNew() {
             {v.kind !== 'pool' && (
               <Field label={t('camp.deadline')} hint={t('common.optional')}>
                 <input className="input" type="datetime-local" value={v.deadline} onChange={(e) => setV({ ...v, deadline: e.target.value })} />
+              </Field>
+            )}
+            {v.kind !== 'pool' && (
+              <Field label={t('wiz.responseTime')} hint={t('wiz.responseTimeHint')}>
+                <input className="input" value={v.response_time} placeholder={t('wiz.responseTimePh')} onChange={(e) => setV({ ...v, response_time: e.target.value })} />
               </Field>
             )}
             <Field label={t('wiz.language')}>

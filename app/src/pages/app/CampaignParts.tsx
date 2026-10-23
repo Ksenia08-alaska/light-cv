@@ -118,12 +118,16 @@ export function SettingsForm({ value, onChange }: { value: any; onChange: (v: an
         <h3 className="mb">{t('cat.forms')}</h3>
         <div className="stack" style={{ gap: 12 }}>
           <Switch checked={value.require_cv} onChange={(v) => set('require_cv', v)} label={t('wiz.requireCv')} />
-          <Switch checked={value.collect_telegram} onChange={(v) => set('collect_telegram', v)} label={t('wiz.collectTg')} />
-          <Switch checked={value.collect_instagram} onChange={(v) => set('collect_instagram', v)} label={t('wiz.collectIg')} />
         </div>
       </div>
       <WeightsCard weights={value.weights} onChange={(w) => set('weights', w)} />
-      <div className="card flat stack">
+      <details className="card flat stack more">
+        <summary>
+          <h3 style={{ margin: 0 }}>{t('wiz.more')}</h3>
+          <span className="small muted">{t('wiz.moreHint')}</span>
+        </summary>
+        <Switch checked={value.collect_telegram} onChange={(v) => set('collect_telegram', v)} label={t('wiz.collectTg')} />
+        <Switch checked={value.collect_instagram} onChange={(v) => set('collect_instagram', v)} label={t('wiz.collectIg')} />
         <Switch checked={value.strict_mode} onChange={(v) => set('strict_mode', v)} label={<b>{t('wiz.strict')}</b>} />
         <p className="small muted" style={{ margin: 0 }}>
           {t('wiz.strict.d')}
@@ -142,7 +146,7 @@ export function SettingsForm({ value, onChange }: { value: any; onChange: (v: an
         <Field label={t('wiz.notify')} hint={t('wiz.notifyHint')}>
           <input className="input" value={value.notify_emails || ''} placeholder={t('wiz.notifyPh')} onChange={(e) => set('notify_emails', e.target.value)} />
         </Field>
-      </div>
+      </details>
     </div>
   );
 }
@@ -224,6 +228,7 @@ export function RoleEditor({ role, campaignId, kind, lang: campaignLang, canDele
       </div>
       {open && (
         <div className="role-card__body">
+          {!role.criteria_confirmed && <Alert kind="warn">{t('role.reviewHint')}</Alert>}
           <div className="form-grid">
             <Field label={t('role.title')}>
               <input className="input" value={r.title} onChange={(e) => setR({ ...r, title: e.target.value })} />

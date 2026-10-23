@@ -41,7 +41,7 @@ function OrgTab() {
   const { me, can, refresh } = useAuth();
   const toast = useToast();
   const org = me!.organization!;
-  const [f, setF] = useState({ name: org.name, country: org.country, website: org.website, data_retention_days: org.data_retention_days, ai_enabled: org.ai_enabled, notify_new_applications: org.notify_new_applications });
+  const [f, setF] = useState({ name: org.name, country: org.country, website: org.website, data_retention_days: org.data_retention_days, ai_enabled: org.ai_enabled, notify_new_applications: org.notify_new_applications, reply_to_email: org.reply_to_email || '' });
   const [err, setErr] = useState<ApiError | null>(null);
   const save = useMutation({
     mutationFn: () => api('org', { method: 'PATCH', body: f }),
@@ -70,6 +70,9 @@ function OrgTab() {
         <input className="input" type="number" min={30} max={1095} disabled={ro} value={f.data_retention_days} onChange={(e) => setF({ ...f, data_retention_days: Number(e.target.value) })} />
       </Field>
       <Switch checked={f.ai_enabled} onChange={(v) => !ro && setF({ ...f, ai_enabled: v })} label={t('settings.ai')} />
+      <Field label={t('settings.replyTo')} hint={t('settings.replyToHint')} error={err?.fieldError('reply_to_email')}>
+        <input className="input" type="email" disabled={ro} value={f.reply_to_email} placeholder="hr@company.com" onChange={(e) => setF({ ...f, reply_to_email: e.target.value })} />
+      </Field>
       <Switch checked={f.notify_new_applications} onChange={(v) => !ro && setF({ ...f, notify_new_applications: v })} label={t('settings.notifyNew')} />
       {!ro && (
         <button className="btn" style={{ justifySelf: 'start' }} disabled={save.isPending} onClick={() => save.mutate()}>

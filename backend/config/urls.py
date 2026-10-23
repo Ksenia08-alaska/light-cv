@@ -19,6 +19,8 @@ api = [
     path("health", health),
     # авторизация
     path("auth/signup", acc.signup),
+    path("auth/verify-email", acc.verify_email),
+    path("auth/resend-verification", acc.resend_verification),
     path("auth/login", acc.LoginView.as_view()),
     path("auth/refresh", TokenRefreshView.as_view()),
     path("auth/me", acc.me),

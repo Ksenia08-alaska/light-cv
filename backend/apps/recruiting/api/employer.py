@@ -115,6 +115,9 @@ def campaign_publish(request, pk):
     require(request, "edit_campaigns")
     c = _campaign(request, pk)
     org = request.org
+    from apps.accounts.views import require_verified
+
+    require_verified(request)
     require_operational(org)
     plan = org.effective_plan()
     active = org.campaigns.filter(status=Campaign.Status.ACTIVE).exclude(pk=c.pk).count()
@@ -700,7 +703,7 @@ def application_decision(request, pk):
     if request.data.get("notify_candidate"):
         from apps.recruiting.services import notify
 
-        notified = notify.candidate_decision(a, decision, str(request.data.get("message", ""))[:3000])
+        notified = notify.candidate_decision(a, decision, str(request.data.get("message", ""))[:3000], request.user)
     return Response({"id": d.pk, "pipeline": a.pipeline, "notified": notified})
 
 

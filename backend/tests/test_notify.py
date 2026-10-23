@@ -53,6 +53,10 @@ class NotifyTest(FullFlowTest):
             r = self.api.post(f"/api/applications/{app.pk}/decision", {"decision": "interview", "notify_candidate": True}, format="json")
         self.assertTrue(r.json()["notified"])
         self.assertTrue(any("Приглашение на интервью" in s for s in self.subjects("anna@cand.test")))
+        m = [m for m in mail.outbox if "Приглашение на интервью" in m.subject][-1]
+        self.assertIn("Acme (через Light CV)", m.from_email)  # от имени компании
+        self.assertEqual(m.reply_to, ["boss@acme.test"])  # ответ кандидата уйдёт рекрутеру, а не платформе
+        self.assertIn("ответьте на это письмо", m.body)
 
         with self.captureOnCommitCallbacks(execute=True):
             APIClient().post("/api/public/leads", {"name": "Пётр", "company": "Beta", "email": "p@beta.test", "team_size": "10–50"}, format="json")

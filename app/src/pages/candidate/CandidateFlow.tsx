@@ -579,6 +579,7 @@ function Report({ token, info }: { token: string; info: Info }) {
             <Sparkles size={30} color="#F7C948" />
             <h1 style={{ marginTop: 12 }}>{t('c.thanks', { name: r.candidate.split(' ')[0] })}</h1>
             <p>{t('c.thanksText', { org: r.organization })}</p>
+            {r.response_time && <p style={{ marginTop: 8, fontWeight: 700 }}>{t('c.wait', { t: r.response_time })}</p>}
           </div>
           <div className="card stack">
             <h3>{t('c.nowYouCan')}:</h3>

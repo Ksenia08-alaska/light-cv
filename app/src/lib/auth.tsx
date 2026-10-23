@@ -15,12 +15,13 @@ export type Org = {
   data_retention_days: number;
   ai_enabled: boolean;
   notify_new_applications: boolean;
+  reply_to_email: string;
   plan: { code: string; name: string; is_trial: boolean; max_active_campaigns: number; max_candidates_per_month: number; max_users: number; ai_enabled: boolean };
   usage: { active_campaigns: number; candidates_this_month: number; users: number };
 };
 
 export type Me = {
-  user: { id: number; email: string; full_name: string; language: 'ru' | 'en'; is_platform_admin: boolean };
+  user: { id: number; email: string; full_name: string; language: 'ru' | 'en'; is_platform_admin: boolean; email_verified: boolean; verification_required: boolean };
   role: string | null;
   caps: string[];
   organization: Org | null;

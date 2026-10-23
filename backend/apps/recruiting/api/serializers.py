@@ -53,7 +53,7 @@ class RoleSerializer(serializers.ModelSerializer):
 class QuestionSerializer(serializers.ModelSerializer):
     class Meta:
         model = CustomQuestion
-        fields = ["id", "role", "kind", "component", "text", "options", "rubric", "order"]
+        fields = ["id", "role", "kind", "component", "text", "options", "rubric", "order", "hidden"]
 
     def validate(self, attrs):
         kind = attrs.get("kind", getattr(self.instance, "kind", "choice"))
@@ -82,7 +82,7 @@ class CampaignSerializer(serializers.ModelSerializer):
         model = Campaign
         fields = ["id", "kind", "title", "description", "status", "public_token", "deadline", "language", "weights",
                   "strict_mode", "ai_policy", "collect_telegram", "collect_instagram", "require_cv", "include_cognitive",
-                  "include_profile", "include_open", "version", "notify_emails", "created_at", "published_at", "closed_at",
+                  "include_profile", "include_open", "version", "notify_emails", "response_time", "created_at", "published_at", "closed_at",
                   "roles", "questions", "counts", "is_open"]
         read_only_fields = ["status", "public_token", "version", "created_at", "published_at", "closed_at"]
 

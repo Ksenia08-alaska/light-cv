@@ -657,7 +657,7 @@ function DataTab({ a }: { a: any }) {
 
 function DecisionPanel({ a }: { a: any }) {
   const { t } = useI18n();
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const qc = useQueryClient();
   const toast = useToast();
   const [decision, setDecision] = useState('');
@@ -722,6 +722,11 @@ function DecisionPanel({ a }: { a: any }) {
             {canTell ? (
               <>
                 <Switch checked={tell} onChange={setTell} label={<span className="small">{t('app.tell', { email: a.candidate.email })}</span>} />
+                {tell && (
+                  <p className="tiny muted" style={{ margin: 0 }}>
+                    {t('app.tellFrom', { org: me?.organization?.name || '', email: me?.organization?.reply_to_email || me?.user.email || '' })}
+                  </p>
+                )}
                 {tell && (
                   <Field label={t('app.tellMessage')} hint={t('app.tellHint')}>
                     <textarea className="textarea" style={{ minHeight: 80 }} value={message} onChange={(e) => setMessage(e.target.value)} />

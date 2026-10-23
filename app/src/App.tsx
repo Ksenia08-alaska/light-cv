@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './lib/auth';
 import { Loading } from './components/ui';
 import Layout from './components/Layout';
-import { Login, Signup, Forgot, Reset, Invite } from './pages/auth/Auth';
+import { Login, Signup, Forgot, Reset, Invite, Verify } from './pages/auth/Auth';
 
 const Dashboard = lazy(() => import('./pages/app/Dashboard'));
 const Campaigns = lazy(() => import('./pages/app/Campaigns'));
@@ -42,6 +42,7 @@ export default function App() {
         <Route path="/forgot" element={<Forgot />} />
         <Route path="/reset/:uid/:token" element={<Reset />} />
         <Route path="/invite/:token" element={<Invite />} />
+        <Route path="/verify/:token" element={<Verify />} />
         <Route path="/c/:token" element={<CandidateFlow />} />
         <Route path="/app" element={<Private><Layout /></Private>}>
           <Route index element={<Dashboard />} />

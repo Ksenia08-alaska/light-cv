@@ -9,6 +9,7 @@
 """
 
 import html
+import re
 import logging
 
 from django.conf import settings
@@ -33,15 +34,17 @@ def _recipients(to) -> list[str]:
     return out
 
 
-def render(title: str, lines: list[str], button: tuple[str, str] | None = None, lang: str = "ru", note: str = "") -> tuple[str, str]:
+def render(title: str, lines: list[str], button: tuple[str, str] | None = None, lang: str = "ru", note: str = "",
+           footer: str | None = None) -> tuple[str, str]:
     """Возвращает (текст, html)."""
     lang = "en" if lang == "en" else "ru"
+    foot = footer or FOOTER[lang]
     text = [title, ""] + lines
     if button:
         text += ["", f"{button[0]}: {button[1]}"]
     if note:
         text += ["", note]
-    text += ["", "—", FOOTER[lang]]
+    text += ["", "—", foot]
 
     paras = "".join(f'<p style="margin:0 0 12px;line-height:1.55">{html.escape(x).replace(chr(10), "<br>")}</p>' for x in lines if x)
     btn = ""
@@ -55,20 +58,31 @@ def render(title: str, lines: list[str], button: tuple[str, str] | None = None, 
 <tr><td style="padding:0 6px 14px;font-weight:800;font-size:18px;letter-spacing:.02em">LIGHT <span style="color:#0EA5F0">CV</span></td></tr>
 <tr><td style="background:#fff;border-radius:18px;padding:28px 26px;border:1px solid #dfe5f0">
 <h1 style="margin:0 0 16px;font-size:20px;line-height:1.3">{html.escape(title)}</h1>{paras}{btn}{note_html}</td></tr>
-<tr><td style="padding:14px 6px;color:#6b7792;font-size:12px">{FOOTER[lang]}</td></tr>
+<tr><td style="padding:14px 6px;color:#6b7792;font-size:12px">{html.escape(foot)}</td></tr>
 </table></td></tr></table></body></html>"""
     return "\n".join(text), body
 
 
+def from_header(name: str | None) -> str:
+    """Отправитель с другим отображаемым именем, но тем же адресом (почтовый сервис разрешает только свой адрес)."""
+    from email.utils import parseaddr
+
+    _, addr = parseaddr(settings.DEFAULT_FROM_EMAIL)
+    if not name or not addr:
+        return settings.DEFAULT_FROM_EMAIL
+    clean = re.sub(r'[<>"\\\r\n]', " ", name)[:120].strip()
+    return f'"{clean}" <{addr}>' 
+
+
 def send(subject: str, to, *, title: str, lines: list[str], button: tuple[str, str] | None = None,
-         lang: str = "ru", note: str = "", reply_to: str | None = None) -> bool:
+         lang: str = "ru", note: str = "", reply_to: str | None = None, from_name: str | None = None, footer: str | None = None) -> bool:
     recipients = _recipients(to)
     if not recipients:
         return False
-    text, body = render(title, lines, button, lang, note)
+    text, body = render(title, lines, button, lang, note, footer)
     try:
         for rcpt in recipients:  # по одному письму на адрес — получатели не видят друг друга
-            msg = EmailMultiAlternatives(subject, text, settings.DEFAULT_FROM_EMAIL, [rcpt], reply_to=[reply_to] if reply_to else None)
+            msg = EmailMultiAlternatives(subject, text, from_header(from_name), [rcpt], reply_to=[reply_to] if reply_to else None)
             msg.attach_alternative(body, "text/html")
             msg.send(fail_silently=False)
         return True

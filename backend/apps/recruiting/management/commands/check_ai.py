@@ -26,6 +26,16 @@ class Command(BaseCommand):
             self.stdout.write(self.style.WARNING("Внимание: " + p))
         self.stdout.write(f"Модель: {settings.OPENROUTER_MODEL}")
         try:
+            import httpx
+
+            info = httpx.get(f"{settings.OPENROUTER_BASE_URL}/auth/key", headers={"Authorization": f"Bearer {key}"}, timeout=20).json().get("data") or {}
+        except Exception:
+            info = {}
+        if info.get("is_management_key") or info.get("is_provisioning_key"):
+            self.stderr.write(self.style.ERROR("Это управляющий ключ (Management / Provisioning key): им нельзя обращаться к моделям."))
+            self.stderr.write("Нужен обычный ключ: openrouter.ai/settings/keys → раздел «API Keys» (не «Management Keys») → Create Key.")
+            return
+        try:
             data = chat_json('Ответь строго JSON-объектом {"ok": true, "reply": "<одно короткое предложение по-русски>"}.',
                              "Проверка связи с платформой Light CV.", {"ok": None, "reply": str}, max_tokens=80)
         except AIError as e:

@@ -412,7 +412,8 @@ def report(request):
 
         rescore(app)
     lang = app.candidate.language
-    return Response({"candidate": app.candidate.full_name, "organization": app.campaign.organization.name, **candidate_report(app, lang)})
+    return Response({"candidate": app.candidate.full_name, "organization": app.campaign.organization.name,
+                     "response_time": app.campaign.response_time, **candidate_report(app, lang)})
 
 
 @api_view(["POST"])
