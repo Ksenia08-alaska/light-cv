@@ -1,0 +1,128 @@
+import { useState } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { ClipboardList, Inbox, LayoutDashboard, LogOut, Menu, Settings, Shield, Users, UsersRound } from 'lucide-react';
+import { useAuth } from '../lib/auth';
+import { useI18n } from '../lib/i18n';
+import { api, API_URL } from '../lib/api';
+import { fmtDate } from '../lib/format';
+import { Logo } from './ui';
+
+export default function Layout() {
+  const { me, logout, can } = useAuth();
+  const { t, lang, setLang } = useI18n();
+  const [open, setOpen] = useState(false);
+  const loc = useLocation();
+  const org = me!.organization;
+  const reqs = useQuery({ queryKey: ['requests'], queryFn: () => api<any[]>('org/data-requests'), enabled: can('data_requests'), staleTime: 60000 });
+  const openReqs = (reqs.data || []).filter((r) => r.status === 'open').length;
+
+  const links = [
+    { to: '/app', icon: LayoutDashboard, label: t('nav.dashboard'), end: true },
+    { to: '/app/campaigns', icon: ClipboardList, label: t('nav.campaigns') },
+    { to: '/app/pool', icon: UsersRound, label: t('nav.pool') },
+    { to: '/app/team', icon: Users, label: t('nav.team') },
+    ...(can('data_requests') ? [{ to: '/app/requests', icon: Inbox, label: t('nav.requests'), count: openReqs }] : []),
+    { to: '/app/settings', icon: Settings, label: t('nav.settings') },
+  ];
+
+  const changeLang = (l: 'ru' | 'en') => {
+    setLang(l);
+    api('auth/me', { method: 'PATCH', body: { language: l } }).catch(() => {});
+  };
+
+  const banner = (() => {
+    if (!org) return null;
+    if (org.access_state === 'trial')
+      return (
+        <div className="banner">
+          {t('plan.trialBanner', { date: fmtDate(org.trial_ends_at, lang), c: org.plan.max_active_campaigns, n: org.plan.max_candidates_per_month })}
+          <span className="spacer" />
+          <NavLink className="btn sm yellow" style={{ background: 'var(--navy-800)', color: '#fff' }} to="/app/settings?tab=plan">
+            {t('plan.contact')}
+          </NavLink>
+        </div>
+      );
+    if (['trial_expired', 'paid_expired', 'suspended'].includes(org.access_state))
+      return (
+        <div className="banner danger">
+          {t(`plan.${org.access_state}`)}
+          <span className="spacer" />
+          <NavLink className="btn sm danger" to="/app/settings?tab=plan">
+            {t('plan.contact')}
+          </NavLink>
+        </div>
+      );
+    return null;
+  })();
+
+  const initials = (me!.user.full_name || me!.user.email)
+    .split(/\s+/)
+    .map((s) => s[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+
+  return (
+    <div className="shell">
+      <div className="topbar-mobile">
+        <button className="icon-btn" onClick={() => setOpen(true)} aria-label="menu">
+          <Menu size={22} />
+        </button>
+        <Logo size={22} />
+      </div>
+      {open && <div className="scrim" onClick={() => setOpen(false)} />}
+      <aside className={`sidebar ${open ? 'open' : ''}`} onClick={(e) => (e.target as HTMLElement).closest('a') && setOpen(false)}>
+        <div className="sidebar__logo">
+          <Logo size={26} />
+        </div>
+        {org && (
+          <div className="sidebar__org">
+            <b>{org.name}</b>
+            <span>
+              {org.plan.name} · {t(`role.${me!.role}`)}
+            </span>
+          </div>
+        )}
+        {links.map((l) => (
+          <NavLink key={l.to} to={l.to} end={l.end} className={({ isActive }) => `nav-link ${isActive || (l.to !== '/app' && loc.pathname.startsWith(l.to)) ? 'active' : ''}`}>
+            <l.icon size={18} />
+            {l.label}
+            {'count' in l && l.count ? <span className="count">{l.count}</span> : null}
+          </NavLink>
+        ))}
+        <div className="sidebar__bottom">
+          {me!.user.is_platform_admin && (
+            <a className="nav-link" href={`${API_URL}/admin/`} target="_blank" rel="noreferrer">
+              <Shield size={18} />
+              {t('nav.platform')}
+            </a>
+          )}
+          <div className="sidebar__user">
+            <span className="avatar">{initials}</span>
+            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>{me!.user.full_name || me!.user.email}</span>
+          </div>
+          <div className="row" style={{ padding: '0 8px' }}>
+            <div className="lang-switch">
+              <button className={lang === 'ru' ? 'on' : ''} onClick={() => changeLang('ru')}>
+                RU
+              </button>
+              <button className={lang === 'en' ? 'on' : ''} onClick={() => changeLang('en')}>
+                EN
+              </button>
+            </div>
+            <span className="spacer" />
+            <button className="nav-link" style={{ border: 0, background: 'none', cursor: 'pointer', padding: '8px 10px' }} onClick={logout}>
+              <LogOut size={16} />
+              {t('nav.logout')}
+            </button>
+          </div>
+        </div>
+      </aside>
+      <main className="main">
+        {banner}
+        <Outlet />
+      </main>
+    </div>
+  );
+}

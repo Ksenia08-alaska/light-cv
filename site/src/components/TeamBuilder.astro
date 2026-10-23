@@ -1,0 +1,295 @@
+---
+import { t, type Lang } from '../i18n';
+interface Props {
+  lang: Lang;
+}
+const d = t(Astro.props.lang);
+const roles = d.team.roles;
+
+// Демо-данные: детерминированно генерируем матрицу соответствия
+let seed = 42;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const ids = ['017', '042', '108', '115', '203', '256', '311', '374'];
+const fit = ids.map(() => roles.map(() => Math.round(42 + rnd() * 54)));
+const growth = ids.map(() => roles.map(() => Math.round(40 + rnd() * 58)));
+
+// Перебор всех назначений: 8 кандидатов на 5 ролей, каждый — максимум на одну роль
+function* assignments(roleIdx = 0, used: number[] = []): Generator<number[]> {
+  if (roleIdx === roles.length) {
+    yield used;
+    return;
+  }
+  for (let c = 0; c < ids.length; c++) {
+    if (!used.includes(c)) yield* assignments(roleIdx + 1, [...used, c]);
+  }
+}
+function best(score: (a: number[]) => number) {
+  let top: number[] = [];
+  let topScore = -Infinity;
+  for (const a of assignments()) {
+    const s = score(a);
+    if (s > topScore) {
+      topScore = s;
+      top = a;
+    }
+  }
+  return top;
+}
+const sum = (a: number[], m: number[][]) => a.reduce((acc, c, r) => acc + m[c][r], 0);
+const variants = [
+  best((a) => sum(a, fit)),
+  best((a) => Math.min(...a.map((c, r) => fit[c][r])) * 100 + sum(a, fit) / 100),
+  best((a) => a.reduce((acc, c, r) => acc + fit[c][r] * 0.45 + growth[c][r] * 0.55, 0)),
+];
+const summaries = variants.map((a) => {
+  const fits = a.map((c, r) => fit[c][r]);
+  const avg = Math.round(fits.reduce((x, y) => x + y, 0) / fits.length);
+  const coverage = Math.round((fits.reduce((x, f) => x + Math.min(f / 85, 1), 0) / fits.length) * 100);
+  const weakest = fits.indexOf(Math.min(...fits));
+  return { avg, coverage, weakest: roles[weakest], picks: a.map((c, r) => ({ role: roles[r], id: ids[c], fit: fits[r] })) };
+});
+---
+
+<section class="team section" id="team" data-team data-variants={JSON.stringify(variants)} data-summaries={JSON.stringify(summaries)}>
+  <div class="container team__grid">
+    <div class="team__intro">
+      <span class="kicker" data-reveal>{d.team.kicker}</span>
+      <h2 class="h2" data-reveal>{d.team.title}</h2>
+      <p class="team__text" data-reveal>{d.team.text}</p>
+      <div class="team__tabs" role="tablist" data-reveal>
+        {
+          d.team.variants.map((v, i) => (
+            <button type="button" role="tab" class:list={['team__tab', { active: i === 0 }]} aria-selected={i === 0 ? 'true' : 'false'} data-variant={i}>
+              <span class="team__tab-letter">{String.fromCharCode(65 + i)}</span>
+              {v}
+            </button>
+          ))
+        }
+      </div>
+      <div class="team__stats" data-reveal>
+        <div>
+          <span class="team__stat-label">{d.team.avgFit}</span>
+          <b data-stat="avg">{summaries[0].avg}%</b>
+        </div>
+        <div>
+          <span class="team__stat-label">{d.team.coverage}</span>
+          <b data-stat="coverage">{summaries[0].coverage}%</b>
+        </div>
+        <div>
+          <span class="team__stat-label">{d.team.weakest}</span>
+          <b data-stat="weakest">{summaries[0].weakest}</b>
+        </div>
+      </div>
+    </div>
+
+    <div class="matrix" data-reveal>
+      <div class="matrix__beam" data-beam></div>
+      <div class="matrix__table" style={`--cols:${roles.length}`}>
+        <span class="matrix__corner">{d.team.candidate}</span>
+        {roles.map((r) => <span class="matrix__role">{r}</span>)}
+        {
+          ids.map((id, c) => (
+            <>
+              <span class="matrix__id">#{id}</span>
+              {roles.map((_, r) => (
+                <span class:list={['cell', { 'is-picked': variants[0][r] === c }]} data-cell={`${c}-${r}`} style={`--f:${fit[c][r] / 100}`}>
+                  <span class="cell__dot" />
+                  <span class="cell__val">{fit[c][r]}</span>
+                </span>
+              ))}
+            </>
+          ))
+        }
+      </div>
+      <div class="matrix__badge">{d.team.demo}</div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .team {
+    background:
+      radial-gradient(60% 50% at 85% 20%, rgba(14, 165, 240, 0.12), transparent 70%),
+      var(--navy-900);
+  }
+  .team__grid {
+    display: grid;
+    grid-template-columns: 5fr 7fr;
+    gap: clamp(2.5rem, 6vw, 6rem);
+    align-items: center;
+  }
+  .team__text {
+    margin: 1.4rem 0 2rem;
+    color: rgba(255, 255, 255, 0.7);
+    max-width: 30rem;
+  }
+  .team__tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .team__tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.55rem 1rem 0.55rem 0.55rem;
+    border-radius: 999px;
+    border: 0;
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.75);
+    font-weight: 700;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: background 0.3s, color 0.3s;
+  }
+  .team__tab-letter {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1);
+    font-family: var(--font-display);
+    font-size: 0.8rem;
+  }
+  .team__tab:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .team__tab.active {
+    background: #fff;
+    color: var(--navy-900);
+  }
+  .team__tab.active .team__tab-letter {
+    background: var(--yellow-400);
+  }
+  .team__tab:focus-visible {
+    outline: 2px solid var(--yellow-400);
+    outline-offset: 2px;
+  }
+  .team__stats {
+    margin-top: 2.2rem;
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    justify-content: start;
+    gap: 1rem 2.4rem;
+  }
+  .team__stat-label {
+    display: block;
+    font-size: 0.78rem;
+    color: rgba(255, 255, 255, 0.5);
+    margin-bottom: 0.2rem;
+  }
+  .team__stats b {
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    font-weight: 700;
+  }
+
+  .matrix {
+    position: relative;
+    padding: clamp(16px, 2.4vw, 30px);
+    border-radius: 28px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02));
+    border: 1px solid var(--line-dark);
+    overflow: hidden;
+  }
+  .matrix__badge {
+    margin-top: 12px;
+    text-align: right;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.35);
+  }
+  .matrix__beam {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 140px;
+    background: linear-gradient(90deg, transparent, rgba(255, 219, 122, 0.22), transparent);
+    transform: translateX(-160px);
+    pointer-events: none;
+    z-index: 2;
+  }
+  .matrix__table {
+    display: grid;
+    grid-template-columns: minmax(64px, auto) repeat(var(--cols), 1fr);
+    gap: 6px;
+    align-items: center;
+  }
+  .matrix__corner,
+  .matrix__role {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.55);
+    padding-bottom: 8px;
+    text-align: center;
+  }
+  .matrix__corner {
+    text-align: left;
+  }
+  .matrix__id {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.75);
+  }
+  .cell {
+    position: relative;
+    height: 44px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    display: grid;
+    place-items: center;
+    transition: background 0.5s var(--ease), box-shadow 0.5s var(--ease);
+  }
+  .cell__dot {
+    position: absolute;
+    width: calc(var(--f) * 30px);
+    height: calc(var(--f) * 30px);
+    border-radius: 50%;
+    background: var(--blue-500);
+    opacity: calc((var(--f) - 0.35) * 1.4);
+    filter: blur(0.5px);
+    transition: transform 0.5s var(--ease), opacity 0.5s;
+  }
+  .cell__val {
+    position: relative;
+    font-size: 0.76rem;
+    font-weight: 800;
+    color: #fff;
+    opacity: 0.9;
+    transition: color 0.4s;
+  }
+  .cell.is-picked {
+    background: var(--yellow-400);
+    box-shadow: 0 0 30px rgba(247, 201, 72, 0.45);
+  }
+  .cell.is-picked .cell__dot {
+    transform: scale(0);
+  }
+  .cell.is-picked .cell__val {
+    color: var(--navy-900);
+  }
+
+  @media (max-width: 960px) {
+    .team__grid {
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (max-width: 520px) {
+    .cell {
+      height: 36px;
+    }
+    .cell__val {
+      font-size: 0.68rem;
+    }
+    .matrix__role {
+      font-size: 0.6rem;
+    }
+    .team__stats {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+</style>

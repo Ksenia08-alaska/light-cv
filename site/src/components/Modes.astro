@@ -1,0 +1,168 @@
+---
+import { t, type Lang } from '../i18n';
+interface Props {
+  lang: Lang;
+}
+const d = t(Astro.props.lang);
+const icons = [
+  // один человек
+  '<circle cx="24" cy="17" r="7"/><path d="M11 39c1.5-7 6.5-11 13-11s11.5 4 13 11"/>',
+  // команда
+  '<circle cx="24" cy="15" r="6"/><circle cx="11" cy="22" r="4.5"/><circle cx="37" cy="22" r="4.5"/><path d="M14 39c1.2-6 5-9.5 10-9.5s8.8 3.5 10 9.5M3 37c.8-4 3.4-6.5 7-6.8M45 37c-.8-4-3.4-6.5-7-6.8"/>',
+  // резерв
+  '<rect x="8" y="10" width="32" height="28" rx="5"/><path d="M8 19h32M17 27h14M17 32h9"/><path d="M17 6v7M31 6v7"/>',
+];
+---
+
+<section class="modes section section--light" id="modes">
+  <div class="container">
+    <div class="modes__head" data-reveal>
+      <span class="kicker">{d.modes.kicker}</span>
+      <h2 class="h2">{d.modes.title}</h2>
+    </div>
+    <div class="modes__grid">
+      {
+        d.modes.items.map((m, i) => (
+          <article class:list={['mode', { 'mode--featured': i === 1 }]} data-reveal data-glow-card>
+            <div class="mode__icon">
+              <svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" set:html={icons[i]} />
+            </div>
+            <h3 class="mode__title">{m.title}</h3>
+            <p class="mode__text">{m.text}</p>
+            <ul class="mode__points">
+              {m.points.map((p) => (
+                <li>{p}</li>
+              ))}
+            </ul>
+          </article>
+        ))
+      }
+    </div>
+  </div>
+</section>
+
+<style>
+  .modes__head {
+    max-width: 52rem;
+  }
+  .modes__grid {
+    margin-top: clamp(2.5rem, 5vw, 4.5rem);
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+  }
+  .mode {
+    --mx: 50%;
+    --my: 0%;
+    position: relative;
+    padding: 34px 30px 30px;
+    border-radius: var(--radius);
+    background: #fff;
+    border: 1px solid var(--line-light);
+    overflow: hidden;
+    transition: transform 0.5s var(--ease), box-shadow 0.5s var(--ease);
+  }
+  .mode::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(420px circle at var(--mx) var(--my), rgba(14, 165, 240, 0.12), transparent 60%);
+    opacity: 0;
+    transition: opacity 0.4s;
+    pointer-events: none;
+  }
+  .mode:hover {
+    transform: translateY(-6px);
+    box-shadow: 0 30px 60px -30px rgba(11, 31, 77, 0.35);
+  }
+  .mode:hover::before {
+    opacity: 1;
+  }
+  .mode__icon {
+    width: 64px;
+    height: 64px;
+    border-radius: 18px;
+    display: grid;
+    place-items: center;
+    background: var(--paper);
+    color: var(--navy-800);
+    margin-bottom: 2.2rem;
+  }
+  .mode__icon svg {
+    width: 36px;
+    height: 36px;
+  }
+  .mode__title {
+    margin: 0 0 0.8rem;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 1.55rem;
+    line-height: 1.15;
+  }
+  .mode__text {
+    margin: 0 0 1.6rem;
+    color: var(--ink-soft);
+  }
+  .mode__points {
+    list-style: none;
+    margin: 0;
+    padding: 1.2rem 0 0;
+    border-top: 1px solid var(--line-light);
+    display: grid;
+    gap: 0.55rem;
+    font-weight: 600;
+    font-size: 0.95rem;
+  }
+  .mode__points li {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .mode__points li::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--blue-500);
+    flex-shrink: 0;
+  }
+
+  .mode--featured {
+    background: var(--navy-800);
+    color: #fff;
+    border-color: transparent;
+  }
+  .mode--featured::after {
+    content: '';
+    position: absolute;
+    right: -80px;
+    top: -80px;
+    width: 260px;
+    height: 260px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(247, 201, 72, 0.35), transparent 65%);
+    pointer-events: none;
+  }
+  .mode--featured::before {
+    background: radial-gradient(420px circle at var(--mx) var(--my), rgba(247, 201, 72, 0.16), transparent 60%);
+  }
+  .mode--featured .mode__icon {
+    background: var(--yellow-400);
+    color: var(--navy-900);
+  }
+  .mode--featured .mode__text {
+    color: rgba(255, 255, 255, 0.72);
+  }
+  .mode--featured .mode__points {
+    border-color: var(--line-dark);
+  }
+  .mode--featured .mode__points li::before {
+    background: var(--yellow-400);
+  }
+
+  @media (max-width: 960px) {
+    .modes__grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

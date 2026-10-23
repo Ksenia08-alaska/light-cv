@@ -1,0 +1,101 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "1. Первая настройка (один раз)",
+      "type": "shell",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "command": "$ErrorActionPreference='Stop'; cd backend; if (!(Test-Path .venv)) { if (Test-Path 'D:\\Python\\Python312\\python.exe') { & 'D:\\Python\\Python312\\python.exe' -m venv .venv } elseif (Get-Command py -ErrorAction SilentlyContinue) { py -3 -m venv .venv } else { python -m venv .venv } }; if (!(Test-Path .venv\\Scripts\\python.exe)) { Write-Host 'Не удалось создать .venv: Python не найден' -ForegroundColor Red; exit 1 }; .\\.venv\\Scripts\\python.exe -m pip install --upgrade pip; .\\.venv\\Scripts\\python.exe -m pip install -r requirements.txt; if (!(Test-Path .env)) { Copy-Item .env.example .env }; .\\.venv\\Scripts\\python.exe manage.py migrate; .\\.venv\\Scripts\\python.exe manage.py seed --admin-email admin@lightcv.local --admin-password 'AdminLight2026!'; .\\.venv\\Scripts\\python.exe manage.py demo; cd ..\\app; npm.cmd install; cd ..\\site; npm.cmd install; Write-Host 'Готово! Теперь запустите задачу 2. Запустить всё' -ForegroundColor Green",
+      "problemMatcher": []
+    },
+    {
+      "label": "Бэкенд (Django :8000)",
+      "type": "shell",
+      "options": {
+        "cwd": "${workspaceFolder}/backend"
+      },
+      "command": "if (!(Test-Path .venv\\Scripts\\python.exe)) { Write-Host 'Сначала запустите задачу «1. Первая настройка (один раз)»' -ForegroundColor Yellow; exit 1 }; .\\.venv\\Scripts\\python.exe manage.py migrate; .\\.venv\\Scripts\\python.exe manage.py runserver",
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": {
+        "group": "lightcv",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "Кабинет (React :5173)",
+      "type": "shell",
+      "options": {
+        "cwd": "${workspaceFolder}/app"
+      },
+      "command": "npm.cmd run dev",
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": {
+        "group": "lightcv",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "Сайт (Astro :4321)",
+      "type": "shell",
+      "options": {
+        "cwd": "${workspaceFolder}/site"
+      },
+      "command": "npm.cmd run dev",
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": {
+        "group": "lightcv",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "2. Запустить всё",
+      "dependsOn": [
+        "Бэкенд (Django :8000)",
+        "Кабинет (React :5173)",
+        "Сайт (Astro :4321)"
+      ],
+      "dependsOrder": "parallel",
+      "problemMatcher": []
+    },
+    {
+      "label": "Тесты бэкенда",
+      "type": "shell",
+      "options": {
+        "cwd": "${workspaceFolder}/backend"
+      },
+      "command": ".\\.venv\\Scripts\\python.exe manage.py test tests",
+      "problemMatcher": []
+    },
+    {
+      "label": "3. Проверить ИИ",
+      "type": "shell",
+      "options": {
+        "cwd": "${workspaceFolder}/backend"
+      },
+      "command": ".\\.venv\\Scripts\\python.exe manage.py check_ai --no-color",
+      "problemMatcher": []
+    },
+    {
+      "label": "4. Проверить почту",
+      "type": "shell",
+      "options": {
+        "cwd": "${workspaceFolder}/backend"
+      },
+      "command": ".\\.venv\\Scripts\\python.exe manage.py check_email --no-color ${input:testEmail}",
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "testEmail",
+      "type": "promptString",
+      "description": "Куда отправить тестовое письмо",
+      "default": ""
+    }
+  ]
+}

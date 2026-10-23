@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.astro/
+.vercel/
+.env
+__pycache__/
+*.pyc
+.venv/
+db.sqlite3
+media/
+staticfiles/
+deploy/backups/
+deploy/.env

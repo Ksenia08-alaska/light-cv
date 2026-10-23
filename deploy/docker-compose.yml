@@ -1,0 +1,95 @@
+# Продакшен-бэкенд Light CV: PostgreSQL + Redis + Django (gunicorn) + Celery + автоматический HTTPS (Caddy) + бэкапы.
+# Запуск на сервере:  cp .env.prod.example .env  → заполнить →  docker compose up -d --build
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: lightcv
+      POSTGRES_USER: lightcv
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lightcv"]
+      interval: 10s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+
+  api:
+    build: ../backend
+    restart: unless-stopped
+    env_file: .env
+    environment: &djangoenv
+      DEBUG: "0"
+      DATABASE_URL: postgres://lightcv:${POSTGRES_PASSWORD}@db:5432/lightcv
+      REDIS_URL: redis://redis:6379/0
+      MEDIA_ROOT: /app/media
+    volumes:
+      - media:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/health"]
+      interval: 30s
+      retries: 3
+
+  worker:
+    build: ../backend
+    restart: unless-stopped
+    env_file: .env
+    environment: *djangoenv
+    command: celery -A config worker -l info --concurrency 4
+    volumes:
+      - media:/app/media
+    depends_on: [api]
+
+  beat:
+    build: ../backend
+    restart: unless-stopped
+    env_file: .env
+    environment: *djangoenv
+    command: celery -A config beat -l info --schedule /tmp/celerybeat-schedule
+    depends_on: [api]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      API_DOMAIN: ${API_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+    depends_on: [api]
+
+  backup:
+    image: prodrigestivill/postgres-backup-local:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: lightcv
+      POSTGRES_USER: lightcv
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      SCHEDULE: "@daily"
+      BACKUP_KEEP_DAYS: 14
+      BACKUP_KEEP_WEEKS: 8
+      BACKUP_KEEP_MONTHS: 6
+    volumes:
+      - ./backups:/backups
+    depends_on: [db]
+
+volumes:
+  pgdata:
+  redisdata:
+  media:
+  caddydata:

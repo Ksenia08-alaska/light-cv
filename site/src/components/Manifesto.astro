@@ -1,0 +1,50 @@
+---
+import { t, type Lang } from '../i18n';
+interface Props {
+  lang: Lang;
+}
+const d = t(Astro.props.lang);
+const words = d.manifesto.split(' ');
+// Слова, которые подсвечиваем акцентом
+const accentWords = new Set(['Light', 'умеет,', 'думает', 'can', 'do,', 'think']);
+const isAccent = (w: string, i: number) => accentWords.has(w) || (w === 'CV' && words[i - 1] === 'Light');
+---
+
+<section class="manifesto section section--light">
+  <div class="container">
+    <p class="manifesto__text" data-words>
+      {
+        words.map((w, i) => (
+          <>
+            <span class:list={['w', { 'w--accent': isAccent(w, i) }]}>{w}</span>{' '}
+          </>
+        ))
+      }
+    </p>
+  </div>
+</section>
+
+<style>
+  .manifesto {
+    padding-top: clamp(120px, 16vw, 220px);
+  }
+  .manifesto__text {
+    margin: 0;
+    max-width: 22ch;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: clamp(1.9rem, 5vw, 4.4rem);
+    line-height: 1.12;
+    letter-spacing: -0.025em;
+    color: var(--ink);
+  }
+  .w {
+    display: inline;
+  }
+  .w--accent {
+    color: var(--blue-500);
+  }
+  :global(.js) .manifesto .w {
+    opacity: 0.12;
+  }
+</style>

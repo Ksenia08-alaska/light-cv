@@ -1,0 +1,399 @@
+---
+import { t, type Lang } from '../i18n';
+import { APP_URL } from '../config';
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const d = t(lang);
+
+// Детерминированный «случайный» генератор, чтобы карточки не менялись между сборками
+let seed = 7;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+const roles = d.team.roles;
+const cards = Array.from({ length: 54 }, (_, i) => {
+  const fit = Math.round(48 + rnd() * 50);
+  return {
+    id: String(100 + Math.floor(rnd() * 899)),
+    role: roles[i % roles.length],
+    fit,
+    top: fit >= 86,
+    lines: [55 + rnd() * 40, 35 + rnd() * 50, 25 + rnd() * 45],
+    hue: Math.floor(rnd() * 3),
+  };
+});
+---
+
+<section class="hero" data-hero>
+  <div class="hero__field" aria-hidden="true">
+    {
+      ['dim', 'lit'].map((layer) => (
+        <div class={`layer layer--${layer}`}>
+          <div class={`field field--${layer}`} data-field={layer}>
+            {cards.map((c) => (
+              <div class:list={['cv', { 'cv--top': c.top }]}>
+                <div class="cv__head">
+                  <span class={`cv__ava cv__ava--${c.hue}`} />
+                  <span class="cv__id">#{c.id}</span>
+                  <span class="cv__fit">{c.fit}%</span>
+                </div>
+                <div class="cv__lines">
+                  {c.lines.map((w) => (
+                    <span style={`width:${w.toFixed(0)}%`} />
+                  ))}
+                </div>
+                <div class="cv__foot">
+                  <span class="cv__role">{c.role}</span>
+                  {c.top && (
+                    <svg class="cv__check" viewBox="0 0 24 24" width="18" height="18">
+                      <path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))
+    }
+    <div class="hero__glow" data-glow></div>
+    <div class="hero__rays"></div>
+    <div class="hero__shade"></div>
+  </div>
+
+  <div class="hero__content container">
+    <p class="hero__eyebrow" data-hero-fade>{d.hero.eyebrow}</p>
+    <h1 class="hero__title">
+      {
+        d.hero.lines.map((line, i) => (
+          <span class="hero__mask">
+            <span class:list={['hero__line', { 'hero__line--light': i === 0 }]}>{line}</span>
+          </span>
+        ))
+      }
+    </h1>
+    <div class="hero__bottom">
+      <p class="hero__lead" data-hero-fade>{d.hero.lead}</p>
+      <div class="hero__ctas" data-hero-fade>
+        <a class="btn" href={`${APP_URL}/signup`} data-magnetic>
+          {d.nav.tryFree}
+          <svg class="btn__arrow" width="18" height="18" viewBox="0 0 24 24" fill="none"
+            ><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg
+          >
+        </a>
+        <a class="btn btn--ghost" href="#how" data-scroll-link>{d.hero.ghost}</a>
+      </div>
+    </div>
+  </div>
+  <p class="hero__hint" data-hero-fade><span class="hero__hint-dot"></span>{d.hero.hint}</p>
+</section>
+
+<style>
+  .hero {
+    --x: 70%;
+    --y: 45%;
+    --r: 260px;
+    position: relative;
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 130px 0 clamp(70px, 9vh, 110px);
+    overflow: hidden;
+    background: var(--navy-950);
+    isolation: isolate;
+  }
+  .hero__field {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+  }
+  .layer {
+    position: absolute;
+    inset: 0;
+  }
+  .field {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 1900px;
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    gap: 18px;
+    transform: translate(-50%, -50%) rotate(-12deg) scale(1.08);
+    will-change: transform;
+  }
+  .cv {
+    height: 128px;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    font-size: 12px;
+  }
+  .cv__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .cv__ava {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12);
+  }
+  .cv__id {
+    color: rgba(255, 255, 255, 0.35);
+    font-weight: 700;
+  }
+  .cv__fit {
+    margin-left: auto;
+    font-weight: 800;
+    color: rgba(255, 255, 255, 0.28);
+  }
+  .cv__lines {
+    display: grid;
+    gap: 6px;
+  }
+  .cv__lines span {
+    height: 5px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .cv__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .cv__role {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.35);
+    font-weight: 600;
+  }
+
+  /* Освещённый слой */
+  .layer--lit {
+    -webkit-mask-image: radial-gradient(circle var(--r) at var(--mx, 50%) var(--my, 50%), #000 0%, rgba(0, 0, 0, 0.85) 35%, transparent 100%);
+    mask-image: radial-gradient(circle var(--r) at var(--mx, 50%) var(--my, 50%), #000 0%, rgba(0, 0, 0, 0.85) 35%, transparent 100%);
+  }
+  .field--lit .cv {
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05));
+    border-color: rgba(255, 255, 255, 0.22);
+  }
+  .field--lit .cv__ava--0 {
+    background: linear-gradient(135deg, var(--blue-400), var(--blue-500));
+  }
+  .field--lit .cv__ava--1 {
+    background: linear-gradient(135deg, #a5b4fc, #6366f1);
+  }
+  .field--lit .cv__ava--2 {
+    background: linear-gradient(135deg, var(--yellow-300), #f59e0b);
+  }
+  .field--lit .cv__id {
+    color: rgba(255, 255, 255, 0.85);
+  }
+  .field--lit .cv__fit {
+    color: var(--blue-300);
+  }
+  .field--lit .cv__lines span {
+    background: rgba(255, 255, 255, 0.35);
+  }
+  .field--lit .cv__lines span:first-child {
+    background: var(--blue-400);
+  }
+  .field--lit .cv__role {
+    background: rgba(14, 165, 240, 0.2);
+    color: #fff;
+  }
+  .field--lit .cv--top {
+    background: linear-gradient(160deg, rgba(247, 201, 72, 0.32), rgba(247, 201, 72, 0.06));
+    border-color: rgba(247, 201, 72, 0.7);
+    box-shadow: 0 0 40px rgba(247, 201, 72, 0.25);
+  }
+  .field--lit .cv--top .cv__fit,
+  .field--lit .cv__check {
+    color: var(--yellow-300);
+  }
+  .field--dim .cv__check {
+    color: rgba(255, 255, 255, 0.2);
+  }
+
+  .hero__glow {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 640px;
+    height: 640px;
+    margin: -320px 0 0 -320px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 230, 160, 0.16), rgba(14, 165, 240, 0.08) 40%, transparent 70%);
+    pointer-events: none;
+    transform: translate3d(var(--gx, 70vw), var(--gy, 45vh), 0);
+    mix-blend-mode: screen;
+  }
+  .hero__rays {
+    position: absolute;
+    inset: -20% auto auto -10%;
+    width: 80%;
+    height: 120%;
+    background: conic-gradient(
+      from 110deg at 0% 0%,
+      transparent 0deg,
+      rgba(247, 201, 72, 0.13) 6deg,
+      transparent 12deg,
+      transparent 16deg,
+      rgba(247, 201, 72, 0.09) 22deg,
+      transparent 28deg,
+      transparent 33deg,
+      rgba(255, 219, 122, 0.07) 38deg,
+      transparent 44deg
+    );
+    filter: blur(6px);
+    pointer-events: none;
+    animation: rays 9s ease-in-out infinite alternate;
+    transform-origin: 0 0;
+  }
+  @keyframes rays {
+    to {
+      transform: rotate(4deg);
+      opacity: 0.7;
+    }
+  }
+  .hero__shade {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(90deg, rgba(4, 10, 28, 0.92) 0%, rgba(4, 10, 28, 0.55) 45%, rgba(4, 10, 28, 0) 75%),
+      linear-gradient(0deg, rgba(4, 10, 28, 1) 0%, rgba(4, 10, 28, 0) 35%);
+    pointer-events: none;
+  }
+
+  .hero__content {
+    position: relative;
+  }
+  .hero__eyebrow {
+    margin: 0 0 1.4rem;
+    font-weight: 700;
+    font-size: 0.9rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--blue-300);
+  }
+  .hero__title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: clamp(2.9rem, 10.5vw, 9.6rem);
+    line-height: 0.95;
+    letter-spacing: -0.035em;
+  }
+  .hero__mask {
+    display: block;
+    overflow: hidden;
+    padding-bottom: 0.08em;
+    margin-bottom: -0.08em;
+  }
+  .hero__line {
+    display: block;
+    will-change: transform;
+  }
+  :global(.js) .hero__line {
+    transform: translateY(115%) rotate(4deg);
+    transform-origin: 0 100%;
+  }
+  .hero__line--light {
+    background: linear-gradient(100deg, #fff 0%, var(--yellow-300) 45%, var(--yellow-400) 70%, #fff 100%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: shine 6s linear infinite;
+    padding-right: 0.06em;
+  }
+  @keyframes shine {
+    to {
+      background-position: -200% 0;
+    }
+  }
+  .hero__bottom {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 2rem 3rem;
+    margin-top: clamp(1.8rem, 4vh, 3rem);
+    flex-wrap: wrap;
+  }
+  .hero__lead {
+    margin: 0;
+    max-width: 34rem;
+    font-size: clamp(1rem, 1.3vw, 1.15rem);
+    color: rgba(255, 255, 255, 0.74);
+  }
+  .hero__ctas {
+    display: flex;
+    gap: 0.8rem;
+    flex-wrap: wrap;
+  }
+  .hero__hint {
+    position: absolute;
+    right: var(--gutter);
+    top: 120px;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.55);
+  }
+  .hero__hint-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--yellow-400);
+    box-shadow: 0 0 0 0 rgba(247, 201, 72, 0.6);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    70% {
+      box-shadow: 0 0 0 12px rgba(247, 201, 72, 0);
+    }
+    100% {
+      box-shadow: 0 0 0 0 rgba(247, 201, 72, 0);
+    }
+  }
+
+  :global(.js) [data-hero-fade] {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+
+  @media (hover: none), (max-width: 720px) {
+    .hero__hint {
+      display: none;
+    }
+  }
+  @media (max-width: 720px) {
+    .hero {
+      --r: 170px;
+    }
+    .field {
+      width: 1300px;
+      grid-template-columns: repeat(6, 1fr);
+    }
+    .hero__shade {
+      background: linear-gradient(0deg, rgba(4, 10, 28, 1) 0%, rgba(4, 10, 28, 0.75) 45%, rgba(4, 10, 28, 0.15) 80%);
+    }
+    .hero__ctas,
+    .hero__ctas .btn {
+      width: 100%;
+    }
+  }
+</style>

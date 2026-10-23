@@ -1,0 +1,176 @@
+import type { Dict } from './ru';
+
+export const en: Dict = {
+  meta: {
+    title: 'Light CV — shine a light on every candidate',
+    description:
+      'Assessment and team-building platform: up to 500 candidates per campaign, a candidate × role matrix, team options and an explanation for every score. A human always makes the call.',
+  },
+  intro: {
+    tagline: ['Light', 'on', 'every', 'candidate'],
+  },
+  nav: {
+    how: 'How it works',
+    modes: 'Features',
+    team: 'Team',
+    principles: 'Principles',
+    demo: 'Request a demo',
+    login: 'Log in',
+    tryFree: 'Try for free',
+    menu: 'Menu',
+    close: 'Close',
+  },
+  hero: {
+    eyebrow: 'Assessment & team-building platform',
+    lines: ['Light', 'on every', 'candidate'],
+    lead:
+      'Light CV assesses candidates on skills, reasoning and work style, maps them to roles and assembles team options. Every score is explained. The decision is yours.',
+    cta: 'Request a demo',
+    ghost: 'How it works',
+    hint: 'Move your cursor — light up the strongest',
+  },
+  manifesto:
+    'A CV tells you what people wrote about themselves. Light CV shows what they can do, how they think and which role they will thrive in.',
+  how: {
+    kicker: 'How it works',
+    title: 'Four steps from vacancy to decision',
+    steps: [
+      { tab: 'Vacancy', title: 'Describe who you need' },
+      { tab: 'Link', title: 'Send candidates a link' },
+      { tab: 'Assessment', title: 'Everyone gets assessed' },
+      { tab: 'Decision', title: 'You make the call' },
+    ],
+    s1: {
+      role: 'Role',
+      roleValue: 'B2B Sales Manager',
+      who: 'Who you are looking for',
+      whoValue: '2+ years in B2B, handles complex negotiations',
+      skills: ['CRM', 'negotiation', 'objection handling'],
+      publish: 'Publish',
+      published: 'Published',
+    },
+    s2: {
+      link: 'lightcv.app/c/8F2K',
+      copy: 'Copy',
+      copied: 'Copied',
+      progress: 'Question 12 of 39',
+      question: 'A client says: “Your competitors are cheaper.” Your first step?',
+      options: ['Offer a discount right away', 'Ask what they compare with and show the value', 'Say we are simply better'],
+    },
+    s3: {
+      name: 'Anna Kovaleva',
+      fit: 'Role fit',
+      bars: [
+        ['Work tasks', 92],
+        ['Work situations', 80],
+        ['Reasoning', 75],
+        ['CV experience', 100],
+      ],
+      why: 'Strength: negotiation and objection handling',
+    },
+    s4: {
+      people: [
+        ['Anna K.', 86],
+        ['Ilya P.', 79],
+        ['Maria S.', 71],
+      ],
+      invite: 'Invite to interview',
+      invited: 'Invited',
+      note: 'The system never rejects anyone on its own',
+    },
+  },
+  modes: {
+    kicker: 'Three modes',
+    title: 'One workspace for every hiring task',
+    items: [
+      {
+        title: 'Single hire',
+        text: 'Candidates ranked by role fit, broken down by skills, experience, reasoning and confidence level.',
+        points: ['Role Fit per vacancy', 'Must-have requirements', 'Interview questions'],
+      },
+      {
+        title: 'Team from scratch',
+        text: 'Upload up to 500 CVs, define the roles and get several team options — with the competencies still uncovered.',
+        points: ['Candidate × role matrix', '3+ team options', 'Backups for every role'],
+      },
+      {
+        title: 'Talent pool',
+        text: 'A permanent link for people who want to join you. Open a new vacancy and the system highlights matching people from the pool.',
+        points: ['Not tied to a vacancy', 'Automatic re-matching', 'Consent terms under control'],
+      },
+    ],
+  },
+  team: {
+    kicker: 'Team Builder',
+    title: 'Not just a ranking — a ready team',
+    text: 'Light CV matches every candidate to every role and proposes team options. No one takes two roles, and the team’s weak spots are visible at once.',
+    variants: ['Max fit', 'Balanced', 'Growth potential'],
+    roles: ['Analyst', 'Designer', 'Backend', 'Manager', 'QA'],
+    candidate: 'Candidate',
+    coverage: 'Competency coverage',
+    avgFit: 'Average Role Fit',
+    weakest: 'Weakest spot',
+    demo: 'Demo data',
+  },
+  principles: {
+    kicker: 'Principles',
+    title: 'AI sheds light. People decide.',
+    items: [
+      { title: 'No auto-rejection', text: 'The system never rejects a candidate on its own. Rejection is a human decision.' },
+      { title: 'Every score has a source', text: 'See which answer and which method version each result came from.' },
+      { title: 'Scoring separate from AI', text: 'Scales are calculated by formula. The language model only explains and helps with interviews.' },
+      { title: 'No data — no verdict', text: 'When data is missing we say “Not enough data” instead of guessing.' },
+      { title: 'No lie detector', text: 'Integrity signals are shown separately and never turn into a verdict.' },
+      { title: 'No faces, voices or socials', text: 'We don’t analyse appearance, emotions, accents or personal posts.' },
+    ],
+  },
+  stats: [
+    { value: 500, suffix: '', label: 'candidates in one campaign' },
+    { value: 10, prefix: '≤', suffix: ' min', label: 'from answer to ranking' },
+    { value: 3, suffix: '+', label: 'team composition options' },
+    { value: 0, suffix: '', label: 'automatic rejections' },
+  ],
+  candidate: {
+    kicker: 'For candidates',
+    title: 'Twenty minutes, zero sign-up',
+    points: [
+      'Open the link — first question right away',
+      'One question per screen, big buttons',
+      'Always clear how much is left',
+      'Personal report with strengths',
+      'Request a human review anytime',
+    ],
+    phone: {
+      progress: 'Question 7 of 24',
+      time: '≈ 12 min',
+      question: 'A colleague urgently needs help, but your deadline is in an hour. What do you do?',
+      options: [
+        'Help right away, the deadline can move',
+        'Check the urgency and agree on a time',
+        'Suggest another colleague',
+        'Finish my own task first',
+      ],
+      next: 'Next',
+    },
+  },
+  cta: {
+    title: ['Turn on the light', 'in hiring'],
+    text: 'We’ll show Light CV on your own vacancies. Leave your details and we’ll get back within one business day.',
+    selfServe: 'or start on your own — 14 days free, no card',
+    name: 'Name',
+    company: 'Company',
+    email: 'Work email',
+    size: 'How many people are you hiring?',
+    sizes: ['Up to 10', '10–50', '50–200', '200+'],
+    submit: 'Request a demo',
+    thanks: 'Thank you! We’ll be in touch shortly.',
+    consent: 'By clicking the button you agree to the privacy policy.',
+  },
+  footer: {
+    tagline: 'Explainable candidate assessment and team building.',
+    product: 'Product',
+    company: 'Company',
+    privacy: 'Privacy',
+    rights: 'All rights reserved.',
+  },
+};

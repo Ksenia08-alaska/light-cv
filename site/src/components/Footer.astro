@@ -1,0 +1,123 @@
+---
+import Logo from './Logo.astro';
+import { t, type Lang } from '../i18n';
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const d = t(lang);
+const year = new Date().getFullYear();
+---
+
+<footer class="footer">
+  <div class="container">
+    <div class="footer__top">
+      <div class="footer__brand">
+        <Logo variant="dark" size={30} />
+        <p>{d.footer.tagline}</p>
+      </div>
+      <nav class="footer__col" aria-label={d.footer.product}>
+        <span>{d.footer.product}</span>
+        <a href="#how">{d.nav.how}</a>
+        <a href="#modes">{d.nav.modes}</a>
+        <a href="#team">{d.nav.team}</a>
+      </nav>
+      <nav class="footer__col" aria-label={d.footer.company}>
+        <span>{d.footer.company}</span>
+        <a href="#principles">{d.nav.principles}</a>
+        <a href="#demo">{d.nav.demo}</a>
+        <a href="#">{d.footer.privacy}</a>
+      </nav>
+      <div class="footer__col">
+        <span>Language</span>
+        <a href="/" hreflang="ru">Русский</a>
+        <a href="/en/" hreflang="en">English</a>
+      </div>
+    </div>
+    <svg class="footer__giant" viewBox="0 0 1000 168" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
+      <defs>
+        <linearGradient id="fg-w" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#fff" stop-opacity="0.16"></stop>
+          <stop offset="1" stop-color="#fff" stop-opacity="0.02"></stop>
+        </linearGradient>
+        <linearGradient id="fg-b" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#0EA5F0" stop-opacity="0.55"></stop>
+          <stop offset="1" stop-color="#0EA5F0" stop-opacity="0.03"></stop>
+        </linearGradient>
+      </defs>
+      <text x="0" y="146" textLength="1000" lengthAdjust="spacingAndGlyphs"
+        ><tspan fill="url(#fg-w)">LIGHT </tspan><tspan fill="url(#fg-b)">CV</tspan></text
+      >
+    </svg>
+    <div class="footer__bottom">
+      <span>© {year} Light CV. {d.footer.rights}</span>
+    </div>
+  </div>
+</footer>
+
+<style>
+  .footer {
+    --mark-gap: var(--navy-950);
+    background: var(--navy-950);
+    padding: clamp(70px, 9vw, 110px) 0 28px;
+    border-top: 1px solid var(--line-dark);
+    overflow: hidden;
+  }
+  .footer__top {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr 1fr;
+    gap: 2.4rem;
+  }
+  .footer__brand p {
+    margin: 1rem 0 0;
+    max-width: 22rem;
+    color: rgba(255, 255, 255, 0.55);
+  }
+  .footer__col {
+    display: grid;
+    align-content: start;
+    gap: 0.6rem;
+  }
+  .footer__col span {
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.4);
+    margin-bottom: 0.3rem;
+  }
+  .footer__col a {
+    text-decoration: none;
+    color: rgba(255, 255, 255, 0.8);
+    font-weight: 600;
+    transition: color 0.3s;
+  }
+  .footer__col a:hover {
+    color: var(--yellow-400);
+  }
+  .footer__giant {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: clamp(3rem, 8vw, 6rem) 0 1.2rem;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 180px;
+    letter-spacing: -0.04em;
+    user-select: none;
+  }
+  .footer__bottom {
+    padding-top: 1.4rem;
+    border-top: 1px solid var(--line-dark);
+    font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.45);
+  }
+  @media (max-width: 860px) {
+    .footer__top {
+      grid-template-columns: 1fr 1fr;
+    }
+    .footer__brand {
+      grid-column: 1 / -1;
+    }
+  }
+</style>

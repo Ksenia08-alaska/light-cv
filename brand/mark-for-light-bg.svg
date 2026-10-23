@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 64" fill="none">
+  <defs><linearGradient id="ray" x1="22" y1="0" x2="0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#F7C948"/><stop offset="1" stop-color="#FFE7A0" stop-opacity="0.15"/></linearGradient></defs>
+  <g fill="url(#ray)"><path d="M20.5 14.5 L3 2.5 L0.5 8.5 Z"/><path d="M20.5 19 L0 15.5 L0 22.5 Z"/><path d="M20.5 23.5 L1.5 29.5 L4.5 35.5 Z"/></g>
+  <path d="M29 6 H54 L66 18 V51 A7 7 0 0 1 59 58 H29 A7 7 0 0 1 22 51 V13 A7 7 0 0 1 29 6 Z" fill="#0B1F4D"/>
+  <path d="M54 6 V14 A4 4 0 0 0 58 18 H66 Z" fill="#2C4C92"/>
+  <g fill="#38BDF8"><rect x="29" y="22" width="18" height="4.6" rx="2.3"/><rect x="29" y="30.5" width="25" height="4.6" rx="2.3"/><rect x="29" y="39" width="13" height="4.6" rx="2.3"/></g>
+  <polyline points="40,46 47,53 68,30" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="40,46 47,53 68,30" stroke="#0EA5F0" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

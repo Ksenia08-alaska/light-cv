@@ -1,0 +1,148 @@
+---
+import { t, type Lang } from '../i18n';
+interface Props {
+  lang: Lang;
+}
+const d = t(Astro.props.lang);
+---
+
+<section class="principles section" id="principles">
+  <div class="container">
+    <div class="principles__head">
+      <span class="kicker" data-reveal>{d.principles.kicker}</span>
+      <h2 class="h2 principles__title" data-reveal>{d.principles.title}</h2>
+    </div>
+
+    <ol class="plist">
+      {
+        d.principles.items.map((p, i) => (
+          <li class="prow" data-reveal>
+            <span class="prow__num">{String(i + 1).padStart(2, '0')}</span>
+            <h3 class="prow__title">{p.title}</h3>
+            <p class="prow__text">{p.text}</p>
+          </li>
+        ))
+      }
+    </ol>
+
+    <div class="stats">
+      {
+        d.stats.map((s) => (
+          <div class="stat" data-reveal>
+            <span class="stat__value">
+              {'prefix' in s && <span class="stat__affix">{s.prefix}</span>}<span data-count={s.value}>{s.value}</span>{s.suffix && <span class="stat__affix">{s.suffix}</span>}
+            </span>
+            <span class="stat__label">{s.label}</span>
+          </div>
+        ))
+      }
+    </div>
+  </div>
+</section>
+
+<style>
+  .principles {
+    background: var(--navy-950);
+  }
+  .principles__head {
+    max-width: 60rem;
+  }
+  .principles__title {
+    font-size: clamp(2.2rem, 6vw, 5.4rem);
+  }
+  .plist {
+    list-style: none;
+    margin: clamp(2.5rem, 6vw, 5rem) 0 0;
+    padding: 0;
+    border-top: 1px solid var(--line-dark);
+  }
+  .prow {
+    position: relative;
+    display: grid;
+    grid-template-columns: 4rem 1.1fr 1fr;
+    align-items: center;
+    gap: 1.5rem;
+    padding: clamp(1.4rem, 2.6vw, 2.2rem) 0.6rem;
+    border-bottom: 1px solid var(--line-dark);
+    isolation: isolate;
+  }
+  .prow::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(90deg, rgba(247, 201, 72, 0.16), rgba(14, 165, 240, 0.06) 70%, transparent);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.7s var(--ease);
+  }
+  .prow:hover::before {
+    transform: scaleX(1);
+  }
+  .prow__num {
+    font-weight: 800;
+    font-size: 0.9rem;
+    color: var(--yellow-400);
+  }
+  .prow__title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(1.3rem, 2.6vw, 2.2rem);
+    line-height: 1.15;
+    transition: transform 0.6s var(--ease);
+  }
+  .prow:hover .prow__title {
+    transform: translateX(10px);
+  }
+  .prow__text {
+    margin: 0;
+    color: rgba(255, 255, 255, 0.62);
+  }
+
+  .stats {
+    margin-top: clamp(4rem, 8vw, 7rem);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1.5rem;
+  }
+  .stat {
+    padding-top: 1.4rem;
+    border-top: 2px solid transparent;
+    border-image: linear-gradient(90deg, var(--yellow-400), var(--blue-500)) 1;
+  }
+  .stat__value {
+    display: block;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: clamp(2.6rem, 5.4vw, 4.6rem);
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+  .stat__affix {
+    font-size: 0.5em;
+    letter-spacing: 0;
+    margin: 0 0.04em;
+    color: var(--yellow-400);
+  }
+  .stat__label {
+    display: block;
+    margin-top: 0.7rem;
+    color: rgba(255, 255, 255, 0.6);
+    font-weight: 600;
+  }
+
+  @media (max-width: 860px) {
+    .prow {
+      grid-template-columns: 2.6rem 1fr;
+      gap: 0.4rem 1rem;
+    }
+    .prow__text {
+      grid-column: 2;
+    }
+    .stats {
+      grid-template-columns: 1fr 1fr;
+      gap: 2.2rem 1.2rem;
+    }
+  }
+</style>

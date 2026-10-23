@@ -1,0 +1,14 @@
+{% extends "admin/base.html" %}
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | Light CV Admin{% endblock %}
+{% block branding %}<div id="site-name"><a href="{% url 'admin:index' %}">LIGHT <span style="color:#0EA5F0">CV</span> · платформа</a></div>{% endblock %}
+{% block extrastyle %}
+<style>
+  :root, html[data-theme="light"] {
+    --primary: #0B1F4D; --secondary: #15306B; --accent: #F7C948;
+    --header-bg: #081430; --header-link-color: #fff; --breadcrumbs-bg: #0B1F4D;
+    --link-fg: #0284C7; --link-hover-color: #0B1F4D; --selected-row: #FFF6D6;
+    --button-bg: #0EA5F0; --button-hover-bg: #0284C7; --default-button-bg: #0B1F4D; --default-button-hover-bg: #15306B;
+  }
+  #site-name a { font-weight: 800; letter-spacing: .02em; }
+</style>
+{% endblock %}

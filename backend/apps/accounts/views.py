@@ -1,0 +1,396 @@
+from datetime import timedelta
+
+from django.conf import settings
+from django.contrib.auth import password_validation
+from django.contrib.auth.tokens import default_token_generator
+from django.db import transaction
+from django.utils import timezone
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
+from rest_framework import serializers, status
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenObtainPairView
+
+from apps.audit.models import AuditLog
+from apps.audit.service import log as audit
+from apps.recruiting.services import notify
+from apps.recruiting.services.mail import send_mail_safe
+
+from .models import Invitation, Membership, Organization, Plan, User
+from .permissions import HasOrg, caps_for, get_membership, require
+
+
+class AuthThrottle(AnonRateThrottle):
+    scope = "auth"
+    rate = "20/min"
+
+
+def tokens_for(user):
+    r = RefreshToken.for_user(user)
+    return {"access": str(r.access_token), "refresh": str(r)}
+
+
+def org_payload(org: Organization):
+    plan = org.effective_plan()
+    return {
+        "id": org.pk,
+        "name": org.name,
+        "status": org.status,
+        "access_state": org.access_state,
+        "can_operate": org.can_operate,
+        "trial_ends_at": org.trial_ends_at,
+        "paid_until": org.paid_until,
+        "country": org.country,
+        "website": org.website,
+        "data_retention_days": org.data_retention_days,
+        "ai_enabled": org.ai_enabled,
+        "notify_new_applications": org.notify_new_applications,
+        "plan": {
+            "code": plan.code,
+            "name": plan.name,
+            "is_trial": plan.is_trial,
+            "max_active_campaigns": plan.max_active_campaigns,
+            "max_candidates_per_month": plan.max_candidates_per_month,
+            "max_users": plan.max_users,
+            "ai_enabled": plan.ai_enabled,
+        },
+        "usage": {
+            "active_campaigns": org.campaigns.filter(status="active").count(),
+            "candidates_this_month": org.completed_this_month(),
+            "users": org.memberships.filter(is_active=True).count() + org.invitations.filter(accepted_at__isnull=True, expires_at__gt=timezone.now()).count(),
+        },
+    }
+
+
+def me_payload(user):
+    m = get_membership(user)
+    return {
+        "user": {"id": user.pk, "email": user.email, "full_name": user.full_name, "language": user.language, "is_platform_admin": user.is_superuser},
+        "role": m.role if m else None,
+        "caps": caps_for(m),
+        "organization": org_payload(m.organization) if m else None,
+    }
+
+
+# ---------------- регистрация и вход ----------------
+
+class SignupSerializer(serializers.Serializer):
+    company = serializers.CharField(max_length=200)
+    full_name = serializers.CharField(max_length=200)
+    email = serializers.EmailField()
+    password = serializers.CharField(min_length=8, write_only=True)
+    language = serializers.ChoiceField(choices=["ru", "en"], default="ru")
+    country = serializers.CharField(max_length=60, required=False, allow_blank=True)
+
+    def validate_email(self, v):
+        v = v.lower()
+        if User.objects.filter(email=v).exists():
+            raise ValidationError("Пользователь с таким email уже зарегистрирован")
+        return v
+
+    def validate(self, attrs):
+        password_validation.validate_password(attrs["password"], User(email=attrs["email"], full_name=attrs["full_name"]))
+        return attrs
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([AuthThrottle])
+def signup(request):
+    s = SignupSerializer(data=request.data)
+    s.is_valid(raise_exception=True)
+    d = s.validated_data
+    with transaction.atomic():
+        trial = Plan.objects.filter(is_trial=True).first()
+        org = Organization.objects.create(
+            name=d["company"], country=d.get("country", ""), plan=trial,
+            status=Organization.Status.TRIAL, trial_ends_at=timezone.now() + timedelta(days=settings.TRIAL_DAYS),
+        )
+        user = User.objects.create_user(email=d["email"], password=d["password"], full_name=d["full_name"], language=d["language"])
+        Membership.objects.create(user=user, organization=org, role=Membership.Role.OWNER)
+        audit("org.signup", organization=org, user=user, obj=org, request=request)
+        notify.welcome(user, org)
+        notify.platform_new_org(user, org)
+    return Response({**tokens_for(user), **me_payload(user)}, status=status.HTTP_201_CREATED)
+
+
+class EmailTokenSerializer(TokenObtainPairSerializer):
+    default_error_messages = {"no_active_account": "Неверный email или пароль"}
+
+    def validate(self, attrs):
+        attrs["email"] = (attrs.get("email") or "").lower()
+        data = super().validate(attrs)
+        m = get_membership(self.user)
+        if not m and not self.user.is_superuser:
+            raise PermissionDenied("Учётная запись не привязана к организации")
+        data.update(me_payload(self.user))
+        return data
+
+
+class LoginView(TokenObtainPairView):
+    serializer_class = EmailTokenSerializer
+    throttle_classes = [AuthThrottle]
+
+    def post(self, request, *args, **kwargs):
+        resp = super().post(request, *args, **kwargs)
+        if resp.status_code == 200:
+            user = User.objects.get(email=request.data.get("email", "").lower())
+            m = get_membership(user)
+            audit("user.login", organization=m.organization if m else None, user=user, request=request)
+        return resp
+
+
+@api_view(["GET", "PATCH"])
+@permission_classes([IsAuthenticated])
+def me(request):
+    if request.method == "PATCH":
+        u = request.user
+        if "full_name" in request.data:
+            u.full_name = str(request.data["full_name"])[:200]
+        if request.data.get("language") in {"ru", "en"}:
+            u.language = request.data["language"]
+        u.save()
+    return Response(me_payload(request.user))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def change_password(request):
+    u = request.user
+    if not u.check_password(request.data.get("old_password", "")):
+        raise ValidationError({"old_password": ["Неверный текущий пароль"]})
+    new = request.data.get("new_password", "")
+    password_validation.validate_password(new, u)
+    u.set_password(new)
+    u.save()
+    audit("user.password_changed", user=u, request=request)
+    return Response(tokens_for(u))
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([AuthThrottle])
+def password_reset(request):
+    email = str(request.data.get("email", "")).lower()
+    user = User.objects.filter(email=email, is_active=True).first()
+    if user:
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        token = default_token_generator.make_token(user)
+        link = f"{settings.APP_URL}/reset/{uid}/{token}"
+        ru = user.language != "en"
+        send_mail_safe(
+            "Light CV: восстановление пароля" if ru else "Light CV: password reset",
+            (f"Чтобы задать новый пароль, перейдите по ссылке:\n{link}\n\nЕсли вы не запрашивали восстановление, просто проигнорируйте письмо."
+             if ru else f"To set a new password, open:\n{link}\n\nIf you didn't request this, ignore this email."),
+            [user.email],
+        )
+    return Response({"ok": True})  # одинаковый ответ, чтобы не раскрывать наличие email
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([AuthThrottle])
+def password_reset_confirm(request):
+    try:
+        uid = force_str(urlsafe_base64_decode(request.data.get("uid", "")))
+        user = User.objects.get(pk=uid)
+    except Exception:
+        raise ValidationError({"detail": "Ссылка недействительна"})
+    if not default_token_generator.check_token(user, request.data.get("token", "")):
+        raise ValidationError({"detail": "Ссылка недействительна или устарела"})
+    pw = request.data.get("password", "")
+    password_validation.validate_password(pw, user)
+    user.set_password(pw)
+    user.save()
+    audit("user.password_reset", user=user, request=request)
+    return Response({**tokens_for(user), **me_payload(user)})
+
+
+# ---------------- приглашения ----------------
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def invitation_info(request, token):
+    inv = Invitation.objects.select_related("organization").filter(token=token).first()
+    if not inv or not inv.is_valid:
+        raise NotFound("Приглашение недействительно или устарело")
+    return Response({"email": inv.email, "organization": inv.organization.name, "role": inv.role,
+                     "user_exists": User.objects.filter(email=inv.email).exists()})
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([AuthThrottle])
+def invitation_accept(request, token):
+    inv = Invitation.objects.select_related("organization").filter(token=token).first()
+    if not inv or not inv.is_valid:
+        raise NotFound("Приглашение недействительно или устарело")
+    pw = request.data.get("password", "")
+    with transaction.atomic():
+        user = User.objects.filter(email=inv.email).first()
+        if user:
+            if not user.check_password(pw):
+                raise ValidationError({"password": ["Неверный пароль от существующей учётной записи"]})
+            if Membership.objects.filter(user=user, is_active=True).exclude(organization=inv.organization).exists():
+                raise ValidationError({"detail": "Этот email уже состоит в другой организации"})
+        else:
+            password_validation.validate_password(pw, User(email=inv.email))
+            user = User.objects.create_user(email=inv.email, password=pw, full_name=str(request.data.get("full_name", ""))[:200],
+                                            language=request.data.get("language", "ru") if request.data.get("language") in {"ru", "en"} else "ru")
+        Membership.objects.update_or_create(user=user, defaults={"organization": inv.organization, "role": inv.role, "is_active": True})
+        inv.accepted_at = timezone.now()
+        inv.save(update_fields=["accepted_at"])
+        audit("team.invite_accepted", organization=inv.organization, user=user, obj=inv, request=request)
+    return Response({**tokens_for(user), **me_payload(user)})
+
+
+# ---------------- организация и команда ----------------
+
+class OrgSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Organization
+        fields = ["name", "country", "website", "data_retention_days", "ai_enabled", "notify_new_applications"]
+
+    def validate_data_retention_days(self, v):
+        if not 30 <= v <= 1095:
+            raise ValidationError("От 30 до 1095 дней")
+        return v
+
+
+@api_view(["GET", "PATCH"])
+@permission_classes([HasOrg])
+def organization(request):
+    org = request.org
+    if request.method == "PATCH":
+        require(request, "manage_org")
+        s = OrgSerializer(org, data=request.data, partial=True)
+        s.is_valid(raise_exception=True)
+        s.save()
+        audit("org.updated", organization=org, user=request.user, obj=org, data=s.validated_data, request=request)
+    return Response(org_payload(org))
+
+
+def member_row(m: Membership):
+    return {"id": m.pk, "user_id": m.user_id, "email": m.user.email, "full_name": m.user.full_name, "role": m.role,
+            "is_active": m.is_active, "last_login": m.user.last_login, "created_at": m.created_at}
+
+
+@api_view(["GET"])
+@permission_classes([HasOrg])
+def members(request):
+    ms = request.org.memberships.select_related("user").order_by("created_at")
+    invites = request.org.invitations.filter(accepted_at__isnull=True).order_by("-created_at")
+    return Response({
+        "members": [member_row(m) for m in ms],
+        "invitations": [{"id": i.pk, "email": i.email, "role": i.role, "expires_at": i.expires_at, "expired": not i.is_valid,
+                         "link": f"{settings.APP_URL}/invite/{i.token}"} for i in invites],
+        "roles": [{"value": v, "label": l} for v, l in Membership.Role.choices],
+    })
+
+
+@api_view(["PATCH", "DELETE"])
+@permission_classes([HasOrg])
+def member_detail(request, pk):
+    require(request, "manage_team")
+    m = request.org.memberships.select_related("user").filter(pk=pk).first()
+    if not m:
+        raise NotFound()
+    if m.user_id == request.user.pk:
+        raise ValidationError({"detail": "Нельзя изменить собственную роль или доступ"})
+    if m.role == Membership.Role.OWNER and request.membership.role != Membership.Role.OWNER:
+        raise PermissionDenied("Изменить владельца может только владелец")
+    if request.method == "DELETE":
+        m.is_active = False
+        m.save(update_fields=["is_active"])
+        audit("team.member_disabled", organization=request.org, user=request.user, obj=m, data={"email": m.user.email}, request=request)
+    else:
+        role = request.data.get("role")
+        if role:
+            if role not in Membership.Role.values:
+                raise ValidationError({"role": ["Неизвестная роль"]})
+            if role == Membership.Role.OWNER and request.membership.role != Membership.Role.OWNER:
+                raise PermissionDenied("Назначить владельца может только владелец")
+            m.role = role
+        if "is_active" in request.data:
+            m.is_active = bool(request.data["is_active"])
+        m.save()
+        audit("team.member_updated", organization=request.org, user=request.user, obj=m, data={"email": m.user.email, "role": m.role, "active": m.is_active}, request=request)
+    return Response(member_row(m))
+
+
+def _send_invite(inv: Invitation, inviter):
+    link = f"{settings.APP_URL}/invite/{inv.token}"
+    send_mail_safe(
+        f"Приглашение в Light CV — {inv.organization.name}",
+        f"{inviter.full_name or inviter.email} приглашает вас в рабочее пространство «{inv.organization.name}» в Light CV "
+        f"(роль: {inv.get_role_display()}).\n\nПринять приглашение: {link}\n\nСсылка действует 7 дней.",
+        [inv.email],
+    )
+
+
+@api_view(["POST"])
+@permission_classes([HasOrg])
+def invite(request):
+    require(request, "manage_team")
+    org = request.org
+    email = str(request.data.get("email", "")).strip().lower()
+    role = request.data.get("role", Membership.Role.RECRUITER)
+    serializers.EmailField().run_validation(email)
+    if role not in Membership.Role.values or role == Membership.Role.OWNER:
+        raise ValidationError({"role": ["Недопустимая роль"]})
+    plan = org.effective_plan()
+    used = org.memberships.filter(is_active=True).count() + org.invitations.filter(accepted_at__isnull=True, expires_at__gt=timezone.now()).count()
+    if used >= plan.max_users:
+        from .permissions import PaymentRequired
+
+        raise PaymentRequired(f"Лимит пользователей тарифа: {plan.max_users}")
+    if org.memberships.filter(user__email=email, is_active=True).exists():
+        raise ValidationError({"email": ["Этот пользователь уже в команде"]})
+    if Membership.objects.filter(user__email=email, is_active=True).exclude(organization=org).exists():
+        raise ValidationError({"email": ["Этот email уже используется в другой организации"]})
+    org.invitations.filter(email=email, accepted_at__isnull=True).delete()
+    inv = Invitation.objects.create(organization=org, email=email, role=role, invited_by=request.user)
+    _send_invite(inv, request.user)
+    audit("team.invited", organization=org, user=request.user, obj=inv, data={"email": email, "role": role}, request=request)
+    return Response({"id": inv.pk, "link": f"{settings.APP_URL}/invite/{inv.token}"}, status=201)
+
+
+@api_view(["DELETE", "POST"])
+@permission_classes([HasOrg])
+def invitation_detail(request, pk):
+    require(request, "manage_team")
+    inv = request.org.invitations.filter(pk=pk, accepted_at__isnull=True).first()
+    if not inv:
+        raise NotFound()
+    if request.method == "DELETE":
+        inv.delete()
+        audit("team.invite_revoked", organization=request.org, user=request.user, data={"email": inv.email}, request=request)
+        return Response(status=204)
+    inv.expires_at = timezone.now() + timedelta(days=7)
+    inv.save(update_fields=["expires_at"])
+    _send_invite(inv, request.user)
+    return Response({"ok": True})
+
+
+@api_view(["GET"])
+@permission_classes([HasOrg])
+def audit_log(request):
+    require(request, "view_audit")
+    qs = AuditLog.objects.filter(organization=request.org).select_related("user")
+    if request.GET.get("action"):
+        qs = qs.filter(action__startswith=request.GET["action"])
+    page = max(1, int(request.GET.get("page", 1)))
+    size = 50
+    total = qs.count()
+    rows = qs[(page - 1) * size: page * size]
+    return Response({
+        "total": total, "page": page, "pages": (total + size - 1) // size,
+        "results": [{"id": l.pk, "at": l.created_at, "actor": l.actor_label, "action": l.action, "object_type": l.object_type,
+                     "object_id": l.object_id, "data": l.data, "ip": l.ip} for l in rows],
+    })

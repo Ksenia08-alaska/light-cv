@@ -1,0 +1,188 @@
+import secrets
+from datetime import timedelta
+
+from django.conf import settings
+from django.contrib.auth.models import AbstractUser, BaseUserManager
+from django.db import models
+from django.utils import timezone
+
+
+class UserManager(BaseUserManager):
+    use_in_migrations = True
+
+    def _create_user(self, email, password, **extra):
+        if not email:
+            raise ValueError("Email обязателен")
+        email = self.normalize_email(email).lower()
+        user = self.model(email=email, **extra)
+        user.set_password(password)
+        user.save(using=self._db)
+        return user
+
+    def create_user(self, email, password=None, **extra):
+        extra.setdefault("is_staff", False)
+        extra.setdefault("is_superuser", False)
+        return self._create_user(email, password, **extra)
+
+    def create_superuser(self, email, password=None, **extra):
+        extra.setdefault("is_staff", True)
+        extra.setdefault("is_superuser", True)
+        return self._create_user(email, password, **extra)
+
+
+class User(AbstractUser):
+    """Сотрудник работодателя или администратор платформы. Вход по email."""
+
+    username = None
+    email = models.EmailField("Email", unique=True)
+    full_name = models.CharField("Имя и фамилия", max_length=200, blank=True)
+    language = models.CharField("Язык интерфейса", max_length=5, default="ru")
+
+    USERNAME_FIELD = "email"
+    REQUIRED_FIELDS: list[str] = []
+    objects = UserManager()
+
+    class Meta:
+        verbose_name = "Пользователь"
+        verbose_name_plural = "Пользователи"
+
+    def __str__(self):
+        return self.full_name or self.email
+
+
+class Plan(models.Model):
+    """Тариф. Лимиты задаёт администратор платформы."""
+
+    code = models.SlugField("Код", unique=True)
+    name = models.CharField("Название", max_length=100)
+    max_active_campaigns = models.PositiveIntegerField("Активных кампаний", default=1)
+    max_candidates_per_month = models.PositiveIntegerField("Завершённых анкет в месяц", default=15)
+    max_users = models.PositiveIntegerField("Пользователей", default=2)
+    ai_enabled = models.BooleanField("ИИ-функции", default=True)
+    price_note = models.CharField("Цена (для себя)", max_length=100, blank=True)
+    is_trial = models.BooleanField("Пробный тариф", default=False)
+
+    class Meta:
+        verbose_name = "Тариф"
+        verbose_name_plural = "Тарифы"
+
+    def __str__(self):
+        return self.name
+
+
+class Organization(models.Model):
+    class Status(models.TextChoices):
+        TRIAL = "trial", "Пробный период"
+        ACTIVE = "active", "Активна"
+        SUSPENDED = "suspended", "Заблокирована"
+
+    name = models.CharField("Название компании", max_length=200)
+    status = models.CharField("Статус", max_length=20, choices=Status.choices, default=Status.TRIAL)
+    plan = models.ForeignKey(Plan, verbose_name="Тариф", on_delete=models.PROTECT, null=True, blank=True)
+    trial_ends_at = models.DateTimeField("Пробный период до", null=True, blank=True)
+    paid_until = models.DateTimeField("Оплачено до", null=True, blank=True)
+    country = models.CharField("Страна", max_length=60, blank=True)
+    website = models.CharField("Сайт", max_length=200, blank=True)
+    data_retention_days = models.PositiveIntegerField("Срок хранения данных кандидатов, дней", default=180)
+    ai_enabled = models.BooleanField("Использовать ИИ", default=True)
+    notify_new_applications = models.BooleanField("Письмо о каждом новом кандидате", default=True)
+    trial_notice = models.CharField("Отправленное напоминание о пробном периоде", max_length=10, blank=True)
+    admin_notes = models.TextField("Заметки администратора платформы", blank=True)
+    created_at = models.DateTimeField("Создана", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Организация"
+        verbose_name_plural = "Организации"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.name
+
+    # --- доступ и лимиты ---
+    @property
+    def is_trial_expired(self) -> bool:
+        return self.status == self.Status.TRIAL and bool(self.trial_ends_at) and self.trial_ends_at < timezone.now()
+
+    @property
+    def is_paid_expired(self) -> bool:
+        return self.status == self.Status.ACTIVE and bool(self.paid_until) and self.paid_until < timezone.now()
+
+    @property
+    def can_operate(self) -> bool:
+        """Можно ли запускать кампании и принимать новых кандидатов."""
+        if self.status == self.Status.SUSPENDED:
+            return False
+        return not (self.is_trial_expired or self.is_paid_expired)
+
+    @property
+    def access_state(self) -> str:
+        if self.status == self.Status.SUSPENDED:
+            return "suspended"
+        if self.is_trial_expired:
+            return "trial_expired"
+        if self.is_paid_expired:
+            return "paid_expired"
+        return self.status
+
+    def effective_plan(self) -> Plan:
+        if self.plan:
+            return self.plan
+        return Plan.objects.filter(is_trial=True).first() or Plan(code="trial", name="Trial", is_trial=True)
+
+    def completed_this_month(self) -> int:
+        from apps.recruiting.models import Application
+
+        start = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        return Application.objects.filter(campaign__organization=self, submitted_at__gte=start).count()
+
+
+class Membership(models.Model):
+    class Role(models.TextChoices):
+        OWNER = "owner", "Владелец"
+        ADMIN = "admin", "Администратор"
+        RECRUITER = "recruiter", "Рекрутер"
+        HIRING_MANAGER = "hiring_manager", "Нанимающий руководитель"
+        INTERVIEWER = "interviewer", "Интервьюер"
+        PSYCHOLOGIST = "psychologist", "Психолог / психометрист"
+        AUDITOR = "auditor", "Аудитор / DPO"
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="membership_rel")
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="memberships")
+    role = models.CharField("Роль", max_length=30, choices=Role.choices, default=Role.RECRUITER)
+    is_active = models.BooleanField("Активен", default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Сотрудник организации"
+        verbose_name_plural = "Сотрудники организаций"
+
+    def __str__(self):
+        return f"{self.user} — {self.organization} ({self.get_role_display()})"
+
+
+def _token():
+    return secrets.token_urlsafe(32)
+
+
+def _invite_expiry():
+    return timezone.now() + timedelta(days=7)
+
+
+class Invitation(models.Model):
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="invitations")
+    email = models.EmailField()
+    role = models.CharField(max_length=30, choices=Membership.Role.choices, default=Membership.Role.RECRUITER)
+    token = models.CharField(max_length=64, unique=True, default=_token)
+    invited_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(default=_invite_expiry)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Приглашение"
+        verbose_name_plural = "Приглашения"
+        ordering = ["-created_at"]
+
+    @property
+    def is_valid(self):
+        return self.accepted_at is None and self.expires_at > timezone.now()

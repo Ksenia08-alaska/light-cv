@@ -1,0 +1,273 @@
+---
+import Logo from './Logo.astro';
+import { t, altHref, type Lang } from '../i18n';
+import { APP_URL } from '../config';
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const d = t(lang);
+const home = lang === 'ru' ? '/' : '/en/';
+const links = [
+  { href: '#how', label: d.nav.how },
+  { href: '#modes', label: d.nav.modes },
+  { href: '#team', label: d.nav.team },
+  { href: '#principles', label: d.nav.principles },
+];
+---
+
+<header class="header" data-header>
+  <div class="header__bar container">
+    <Logo variant="dark" href={home} />
+    <nav class="header__nav" aria-label="Main">
+      {links.map((l) => <a href={l.href} data-scroll-link>{l.label}</a>)}
+    </nav>
+    <div class="header__actions">
+      <div class="lang" role="group" aria-label="Language">
+        <a href="/" class:list={{ active: lang === 'ru' }} hreflang="ru">RU</a>
+        <a href="/en/" class:list={{ active: lang === 'en' }} hreflang="en">EN</a>
+      </div>
+      <a class="header__login" href={`${APP_URL}/login`}>{d.nav.login}</a>
+      <a class="btn header__cta" href={`${APP_URL}/signup`} data-magnetic>{d.nav.tryFree}</a>
+      <button class="burger" type="button" aria-expanded="false" aria-controls="mobile-menu" data-burger>
+        <span class="sr-only">{d.nav.menu}</span>
+        <span class="burger__line burger__line--a"></span>
+        <span class="burger__line burger__line--b"></span>
+      </button>
+    </div>
+  </div>
+
+  <div class="mmenu" id="mobile-menu" data-mmenu hidden>
+    <nav class="mmenu__nav">
+      {
+        links.map((l, i) => (
+          <a href={l.href} data-scroll-link style={`--i:${i}`}>
+            <span class="mmenu__num">0{i + 1}</span>
+            {l.label}
+          </a>
+        ))
+      }
+    </nav>
+    <div class="mmenu__foot">
+      <a class="btn" href={`${APP_URL}/signup`}>{d.nav.tryFree}</a>
+      <a class="mmenu__lang" href={`${APP_URL}/login`}>{d.nav.login}</a>
+      <a class="mmenu__lang" href={altHref(lang)}>{lang === 'ru' ? 'English' : 'Русский'}</a>
+    </div>
+  </div>
+</header>
+
+<style>
+  .header {
+    --mark-gap: var(--navy-950);
+    position: fixed;
+    inset: 0 0 auto 0;
+    z-index: 50;
+    transition: transform 0.5s var(--ease);
+  }
+  .header__bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    height: 84px;
+    transition: height 0.4s var(--ease);
+  }
+  .header::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(4, 10, 28, 0.72);
+    backdrop-filter: blur(14px) saturate(1.4);
+    -webkit-backdrop-filter: blur(14px) saturate(1.4);
+    border-bottom: 1px solid var(--line-dark);
+    opacity: 0;
+    transition: opacity 0.4s var(--ease);
+  }
+  :global(.header.is-scrolled)::before {
+    opacity: 1;
+  }
+  :global(.header.menu-open)::before {
+    opacity: 0;
+  }
+  :global(.header.is-scrolled) .header__bar {
+    height: 68px;
+  }
+  :global(.header.is-hidden) {
+    transform: translateY(-100%);
+  }
+  .header__nav {
+    display: flex;
+    gap: 2.2rem;
+    font-weight: 600;
+    font-size: 0.95rem;
+  }
+  .header__nav a {
+    position: relative;
+    text-decoration: none;
+    color: rgba(255, 255, 255, 0.78);
+    transition: color 0.3s;
+  }
+  .header__nav a::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -6px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--yellow-400);
+    transform: scaleX(0);
+    transform-origin: right;
+    transition: transform 0.45s var(--ease);
+  }
+  .header__nav a:hover {
+    color: #fff;
+  }
+  .header__nav a:hover::after {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+  .header__actions {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+  .lang {
+    display: flex;
+    padding: 4px;
+    border-radius: 999px;
+    box-shadow: inset 0 0 0 1px var(--line-dark);
+    font-size: 0.8rem;
+    font-weight: 700;
+  }
+  .lang a {
+    padding: 0.35rem 0.7rem;
+    border-radius: 999px;
+    text-decoration: none;
+    color: rgba(255, 255, 255, 0.6);
+    transition: background 0.3s, color 0.3s;
+  }
+  .lang a.active {
+    background: #fff;
+    color: var(--navy-900);
+  }
+  .header__login {
+    font-weight: 700;
+    font-size: 0.95rem;
+    text-decoration: none;
+    color: rgba(255, 255, 255, 0.85);
+  }
+  .header__login:hover {
+    color: var(--yellow-400);
+  }
+  .header__cta {
+    min-height: 46px;
+    padding: 0 1.3rem;
+    font-size: 0.92rem;
+  }
+  .burger {
+    display: none;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    border: 0;
+    background: rgba(255, 255, 255, 0.08);
+    cursor: pointer;
+    position: relative;
+  }
+  .burger__line {
+    position: absolute;
+    left: 13px;
+    right: 13px;
+    height: 2px;
+    border-radius: 2px;
+    background: #fff;
+    transition: transform 0.4s var(--ease);
+  }
+  .burger__line--a {
+    top: 18px;
+  }
+  .burger__line--b {
+    top: 26px;
+  }
+  .burger[aria-expanded='true'] .burger__line--a {
+    transform: translateY(4px) rotate(45deg);
+  }
+  .burger[aria-expanded='true'] .burger__line--b {
+    transform: translateY(-4px) rotate(-45deg);
+  }
+
+  .mmenu {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    padding: 110px var(--gutter) 32px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: radial-gradient(120% 70% at 0% 0%, rgba(247, 201, 72, 0.16), transparent 60%), var(--navy-950);
+  }
+  .mmenu[hidden] {
+    display: none;
+  }
+  .mmenu__nav {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+  .mmenu__nav a {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(1.9rem, 8vw, 2.6rem);
+    line-height: 1.25;
+    text-decoration: none;
+    animation: mmIn 0.6s var(--ease) both;
+    animation-delay: calc(var(--i) * 70ms + 80ms);
+  }
+  .mmenu__num {
+    font-family: var(--font-body);
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--yellow-400);
+  }
+  .mmenu__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+  .mmenu__lang {
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.7);
+  }
+  @keyframes mmIn {
+    from {
+      opacity: 0;
+      transform: translateY(30px);
+    }
+  }
+
+  @media (max-width: 1000px) {
+    .header__nav {
+      display: none;
+    }
+  }
+  @media (max-width: 720px) {
+    .header__cta,
+    .header__login,
+    .lang {
+      display: none;
+    }
+    .burger {
+      display: block;
+    }
+    .header__bar {
+      height: 72px;
+    }
+  }
+</style>

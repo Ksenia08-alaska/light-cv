@@ -1,0 +1,77 @@
+---
+import Mark from './Mark.astro';
+import { t, type Lang } from '../i18n';
+interface Props {
+  lang: Lang;
+}
+const d = t(Astro.props.lang);
+---
+
+<div class="intro" data-preloader aria-hidden="true">
+  <div class="intro__center">
+    <div class="intro__brand">
+      <Mark variant="dark" size={58} animated class="intro__mark" />
+      <span class="intro__word"><span>LIGHT</span><span class="intro__cv">CV</span></span>
+    </div>
+    <p class="intro__tag">
+      {d.intro.tagline.map((w, i) => <span class:list={['intro__w', { 'intro__w--accent': i === 0 }]}>{w}</span>)}
+    </p>
+  </div>
+</div>
+
+<style>
+  .intro {
+    display: none;
+  }
+  :global(.js) .intro {
+    --mark-gap: var(--navy-950);
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(60% 50% at 50% 45%, rgba(14, 165, 240, 0.07), transparent 70%), var(--navy-950);
+  }
+  .intro__center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 22px;
+    padding: 0 16px;
+  }
+  .intro__brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .intro__word {
+    display: inline-flex;
+    gap: 0.32em;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: clamp(1.6rem, 4vw, 2.2rem);
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .intro__cv {
+    color: var(--blue-500);
+  }
+  .intro__tag {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 0.3em;
+    margin: 0;
+    font-weight: 600;
+    font-size: clamp(1.1rem, 2.4vw, 1.5rem);
+    letter-spacing: -0.01em;
+    color: rgba(255, 255, 255, 0.85);
+  }
+  .intro__w {
+    display: inline-block;
+  }
+  .intro__w--accent {
+    color: var(--yellow-400);
+  }
+</style>
