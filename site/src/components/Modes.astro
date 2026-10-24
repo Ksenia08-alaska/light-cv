@@ -233,12 +233,9 @@ const picked = new Set(['0-0', '1-2', '2-1', '3-3']);
   /* --- 1. Рейтинг --- */
   .sc-rank {
     width: 100%;
-    max-width: 460px;
-    padding: 26px;
-    border-radius: 26px;
-    background: var(--paper);
+    max-width: 440px;
     display: grid;
-    gap: 12px;
+    gap: 10px;
   }
   .sc-rank__label {
     margin: 0 0 4px;
@@ -409,9 +406,6 @@ const picked = new Set(['0-0', '1-2', '2-1', '3-3']);
   }
   .sc-pool__box {
     position: relative;
-    padding: 18px;
-    border-radius: 26px;
-    background: rgba(255, 255, 255, 0.55);
     display: grid;
     gap: 10px;
   }
@@ -539,7 +533,6 @@ const picked = new Set(['0-0', '1-2', '2-1', '3-3']);
       font-size: 0.84rem;
     }
     :global(.js) .modes.is-h .sc-rank {
-      padding: 18px;
       gap: 8px;
     }
     :global(.js) .modes.is-h .rank-row {
@@ -553,7 +546,6 @@ const picked = new Set(['0-0', '1-2', '2-1', '3-3']);
       padding: 9px 12px;
     }
     :global(.js) .modes.is-h .sc-pool__box {
-      padding: 12px;
       gap: 8px;
     }
   }

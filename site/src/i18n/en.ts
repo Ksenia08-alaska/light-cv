@@ -123,9 +123,9 @@ export const en: Dict = {
     kicker: 'Market',
     title: 'A hiring mistake costs more than it seems',
     items: [
-      { value: 75, suffix: '%', text: 'of employers worldwide struggle to find the people they need — you can’t afford to miss a strong candidate', source: 'ManpowerGroup, 2025: 40,000 employers, 42 countries' },
-      { value: 30, suffix: '%', text: 'of an employee’s annual earnings — the cost of one bad hire', source: 'U.S. Department of Labor estimate' },
-      { value: 2, prefix: '×', suffix: '', text: 'better a structured assessment predicts job performance than a typical interview', source: 'Sackett et al., 2022: 0.42 vs 0.19' },
+      { value: 75, suffix: '%', text: 'of employers worldwide struggle to find the people they need — you can’t afford to miss a strong candidate' },
+      { value: 30, suffix: '%', text: 'of an employee’s annual earnings — the cost of one bad hire' },
+      { value: 2, prefix: '×', suffix: '', text: 'better a structured assessment predicts job performance than a typical interview' },
     ],
     note: 'Light CV assesses every candidate with the same questions and scales — that is a structured assessment.',
   },

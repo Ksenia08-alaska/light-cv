@@ -6,37 +6,19 @@ interface Props {
 const d = t(Astro.props.lang).market;
 ---
 
-<section class="market section" id="market">
-  <div class="market__bg" aria-hidden="true">
-    <span class="market__orb market__orb--a"></span>
-    <span class="market__orb market__orb--b"></span>
-    <svg class="market__grid" viewBox="0 0 1200 600" preserveAspectRatio="none">
-      <defs>
-        <pattern id="mgrid" width="60" height="60" patternUnits="userSpaceOnUse">
-          <path d="M60 0H0V60" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="1"></path>
-        </pattern>
-      </defs>
-      <rect width="1200" height="600" fill="url(#mgrid)"></rect>
-      <path class="market__line" d="M0 520 C200 500 300 430 450 440 S700 300 850 260 S1050 120 1200 80" fill="none" stroke="url(#mline)" stroke-width="3"></path>
-      <linearGradient id="mline" x1="0" x2="1">
-        <stop offset="0" stop-color="#0EA5F0" stop-opacity="0"></stop>
-        <stop offset="1" stop-color="#F7C948"></stop>
-      </linearGradient>
-    </svg>
-  </div>
-  <div class="container market__in">
+<section class="market section section--light" id="market" data-curtain>
+  <div class="container">
     <div class="market__head" data-reveal>
       <span class="kicker">{d.kicker}</span>
       <h2 class="h2">{d.title}</h2>
     </div>
-    <div class="market__grid-cards">
+    <div class="market__row">
       {
-        d.items.map((m, i) => (
-          <article class={`mcard mcard--${i + 1}`} data-reveal>
-            <p class="mcard__value">{m.prefix || ''}<b data-count={m.value}>{m.value}</b>{m.suffix}</p>
-            <p class="mcard__text">{m.text}</p>
-            <p class="mcard__src">{m.source}</p>
-          </article>
+        d.items.map((m) => (
+          <div class="stat" data-reveal>
+            <p class="stat__value">{m.prefix || ''}<b data-count={m.value}>{m.value}</b>{m.suffix}</p>
+            <p class="stat__text">{m.text}</p>
+          </div>
         ))
       }
     </div>
@@ -46,120 +28,68 @@ const d = t(Astro.props.lang).market;
 
 <style>
   .market {
-    position: relative;
-    overflow: hidden;
-    background: var(--navy-950);
-    color: #fff;
-  }
-  .market__bg {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-  }
-  .market__grid {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-  }
-  .market__line {
-    stroke-dasharray: 1800;
-    stroke-dashoffset: 1800;
-    animation: drawLine 4s ease-out forwards 0.4s;
-  }
-  @keyframes drawLine {
-    to {
-      stroke-dashoffset: 0;
-    }
-  }
-  .market__orb {
-    position: absolute;
-    border-radius: 50%;
-    filter: blur(60px);
-  }
-  .market__orb--a {
-    width: 420px;
-    height: 420px;
-    left: -120px;
-    top: -80px;
-    background: rgba(14, 165, 240, 0.22);
-  }
-  .market__orb--b {
-    width: 380px;
-    height: 380px;
-    right: -100px;
-    bottom: -120px;
-    background: rgba(247, 201, 72, 0.18);
-  }
-  .market__in {
-    position: relative;
+    background: #fff;
   }
   .market__head {
     max-width: 46rem;
   }
-  .market__grid-cards {
-    margin-top: clamp(2.4rem, 5vw, 4rem);
+  .market__row {
+    margin-top: clamp(2.6rem, 6vw, 4.6rem);
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 18px;
   }
-  .mcard {
-    padding: clamp(24px, 3vw, 36px);
-    border-radius: 28px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    backdrop-filter: blur(8px);
-    display: grid;
-    align-content: start;
-    gap: 12px;
+  .stat {
+    padding: 0 clamp(18px, 3vw, 44px);
+    border-left: 1px solid var(--line-light);
   }
-  .mcard--2 {
-    background: var(--yellow-400);
-    color: var(--navy-900);
-    border-color: transparent;
+  .stat:first-child {
+    padding-left: 0;
+    border-left: 0;
   }
-  .mcard__value {
+  .stat__value {
     margin: 0;
     font-family: var(--font-display);
     font-weight: 800;
-    font-size: clamp(3.4rem, 7vw, 5.6rem);
+    font-size: clamp(3.4rem, 7vw, 6.2rem);
     line-height: 1;
-    letter-spacing: -0.03em;
-    color: var(--yellow-400);
-  }
-  .mcard--2 .mcard__value {
+    letter-spacing: -0.04em;
     color: var(--navy-900);
   }
-  .mcard__value b {
+  .stat__value b {
     font-weight: inherit;
+    background: linear-gradient(120deg, var(--blue-500), var(--navy-700));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
   }
-  .mcard__text {
-    margin: 0;
+  .stat__text {
+    margin: 1rem 0 0;
+    max-width: 22rem;
     font-size: 1.05rem;
     line-height: 1.5;
-    font-weight: 600;
-  }
-  .mcard__src {
-    margin: auto 0 0;
-    padding-top: 10px;
-    font-size: 0.8rem;
-    opacity: 0.6;
+    color: var(--ink-soft);
   }
   .market__note {
-    margin: clamp(1.6rem, 3vw, 2.4rem) 0 0;
-    max-width: 44rem;
-    color: rgba(255, 255, 255, 0.7);
-    font-size: 1.05rem;
+    margin: clamp(2.4rem, 5vw, 3.6rem) 0 0;
+    padding-top: 1.4rem;
+    border-top: 1px solid var(--line-light);
+    max-width: 52rem;
+    font-weight: 600;
+    font-size: 1.1rem;
+    color: var(--navy-900);
   }
-  @media (max-width: 900px) {
-    .market__grid-cards {
+  @media (max-width: 860px) {
+    .market__row {
       grid-template-columns: minmax(0, 1fr);
+      gap: 28px;
     }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .market__line {
-      animation: none;
-      stroke-dashoffset: 0;
+    .stat,
+    .stat:first-child {
+      padding: 0 0 0 18px;
+      border-left: 3px solid var(--yellow-400);
+    }
+    .stat__value {
+      font-size: clamp(3rem, 14vw, 4rem);
     }
   }
 </style>
