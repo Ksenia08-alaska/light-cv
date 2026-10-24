@@ -484,8 +484,6 @@ function modesScroll() {
     sec.classList.add('is-h');
     const dist = () => track.scrollWidth - window.innerWidth;
     const steps = panels.length - 1;
-    let current = 0;
-    let arrived = false;
     // на каждую панель — примерно экран прокрутки, чтобы успеть прочитать
     const length = () => Math.max(dist(), steps * window.innerHeight * 1.1);
     const tween = gsap.to(track, {
@@ -496,17 +494,8 @@ function modesScroll() {
         start: 'top top',
         end: () => '+=' + length(),
         pin: true,
-        scrub: 1,
+        scrub: 1.2, // лента мягко догоняет прокрутку — без рывков и защёлкиваний
         invalidateOnRefresh: true,
-        // въехали в ленту — сначала показываем крайнюю панель, а не перескакиваем дальше
-        onEnter: () => {
-          current = 0;
-          arrived = true;
-        },
-        onEnterBack: () => {
-          current = steps;
-          arrived = true;
-        },
         onUpdate: (self) => {
           const idx = Math.round(self.progress * (panels.length - 1));
           if (counter) counter.textContent = String(idx + 1).padStart(2, '0');
@@ -514,44 +503,15 @@ function modesScroll() {
         },
       },
     });
-    // защёлкивание на ближайшей панели, когда прокрутка остановилась (вручную — дружит с плавным скроллом)
-    const st = tween.scrollTrigger!;
-    let snapping = false;
-    const onEnd = () => {
-      if (snapping || !st.isActive) return;
-      if (lenis?.isScrolling) return void setTimeout(onEnd, 120);
-      const pos = st.progress * steps;
-      if (arrived) arrived = false;
-      // строго по одной панели: прокрутили вперёд — следующая, назад — предыдущая
-      else if (pos > current + 0.12) current = Math.min(steps, current + 1);
-      else if (pos < current - 0.12) current = Math.max(0, current - 1);
-      const target = current / steps;
-      if (Math.abs(target - st.progress) < 0.003) return;
-      // на 2 px внутрь ленты, чтобы не «выйти» из неё и не сработал повторный въезд
-      const y = Math.min(st.end - 2, Math.max(st.start + 2, st.start + target * (st.end - st.start)));
-      snapping = true;
-      setTimeout(() => (snapping = false), 950);
-      if (lenis) lenis.scrollTo(y, { duration: 0.8, lock: true, force: true, easing: (t: number) => 1 - Math.pow(1 - t, 3) });
-      else window.scrollTo({ top: y, behavior: 'smooth' });
-    };
-    ScrollTrigger.addEventListener('scrollEnd', onEnd);
-    // панели слегка «наклоняются» при въезде — резкий, но не мелкий акцент
-    panels.forEach((p) =>
+    // панели мягко «проявляются» при въезде
+    panels.slice(1).forEach((p) =>
       gsap.fromTo(
         p,
-        { rotate: 3, scale: 0.92 },
-        {
-          rotate: 0,
-          scale: 1,
-          ease: 'none',
-          scrollTrigger: { trigger: p, containerAnimation: tween, start: 'left right', end: 'left 35%', scrub: true },
-        },
+        { opacity: 0.55, scale: 0.96 },
+        { opacity: 1, scale: 1, ease: 'none', scrollTrigger: { trigger: p, containerAnimation: tween, start: 'left 95%', end: 'left 45%', scrub: true } },
       ),
     );
-    return () => {
-      ScrollTrigger.removeEventListener('scrollEnd', onEnd);
-      sec.classList.remove('is-h');
-    };
+    return () => sec.classList.remove('is-h');
   });
 }
 
