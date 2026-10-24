@@ -6,6 +6,7 @@ import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { fmtDate } from '../../lib/format';
 import { Alert, Empty, ErrorBox, Fit, Loading } from '../../components/ui';
+import { CreditsOut } from './Credits';
 
 export default function Dashboard() {
   const { t, lang } = useI18n();
@@ -50,6 +51,11 @@ export default function Dashboard() {
         )}
       </div>
 
+      {me?.organization?.access_state === 'no_credits' && (
+        <div className="mb">
+          <CreditsOut />
+        </div>
+      )}
       <div className="grid-4 mb">
         <div className="card stat">
           <b>{d.campaigns.active}</b>

@@ -11,7 +11,7 @@ const d = t(lang);
 let seed = 7;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
-const roles = d.team.roles;
+const roles = d.modeScenes.teamRoles;
 const cards = Array.from({ length: 54 }, (_, i) => {
   const fit = Math.round(48 + rnd() * 50);
   return {
@@ -84,6 +84,7 @@ const cards = Array.from({ length: 54 }, (_, i) => {
         </a>
         <a class="btn btn--ghost" href="#how" data-scroll-link>{d.hero.ghost}</a>
       </div>
+      <p class="hero__note" data-hero-fade><span class="hero__note-dot"></span>{d.hero.note}</p>
     </div>
   </div>
   <p class="hero__hint" data-hero-fade><span class="hero__hint-dot"></span>{d.hero.hint}</p>
@@ -412,6 +413,30 @@ const cards = Array.from({ length: 54 }, (_, i) => {
     }
     .hero__hint {
       display: none;
+    }
+  }
+  .hero__note {
+    flex-basis: 100%;
+    justify-content: flex-end;
+    margin: -1rem 0 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 0.95rem;
+    color: var(--yellow-300, #ffdb7a);
+  }
+  .hero__note-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--yellow-400);
+    box-shadow: 0 0 0 4px rgba(247, 201, 72, 0.2);
+  }
+  @media (max-width: 720px) {
+    .hero__note {
+      justify-content: flex-start;
+      margin-top: -0.6rem;
     }
   }
 </style>

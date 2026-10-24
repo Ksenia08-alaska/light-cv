@@ -90,7 +90,9 @@ class Organization(models.Model):
     status = models.CharField("Статус", max_length=20, choices=Status.choices, default=Status.TRIAL)
     plan = models.ForeignKey(Plan, verbose_name="Тариф", on_delete=models.PROTECT, null=True, blank=True)
     trial_ends_at = models.DateTimeField("Пробный период до", null=True, blank=True)
-    paid_until = models.DateTimeField("Оплачено до", null=True, blank=True)
+    paid_until = models.DateTimeField("Оплачено до (необязательно)", null=True, blank=True)
+    # Модель оплаты — пакеты анкет: каждая отправленная кандидатом анкета списывает одну.
+    application_credits = models.PositiveIntegerField("Анкет всего (бесплатные + купленные)", default=0)
     country = models.CharField("Страна", max_length=60, blank=True)
     website = models.CharField("Сайт", max_length=200, blank=True)
     data_retention_days = models.PositiveIntegerField("Срок хранения данных кандидатов, дней", default=180)
@@ -136,12 +138,28 @@ class Organization(models.Model):
             return "trial_expired"
         if self.is_paid_expired:
             return "paid_expired"
+        if self.applications_left() <= 0:
+            return "no_credits"
         return self.status
 
     def effective_plan(self) -> Plan:
         if self.plan:
             return self.plan
         return Plan.objects.filter(is_trial=True).first() or Plan(code="trial", name="Trial", is_trial=True)
+
+    # --- анкеты (пакеты) ---
+    def applications_used(self) -> int:
+        from apps.recruiting.models import Application
+
+        return Application.objects.filter(campaign__organization=self, status=Application.Status.SUBMITTED).count()
+
+    def applications_left(self) -> int:
+        return max(0, self.application_credits - self.applications_used())
+
+    @property
+    def is_free(self) -> bool:
+        """Компания ещё не покупала анкеты — работает на бесплатных."""
+        return self.status == self.Status.TRIAL
 
     def completed_this_month(self) -> int:
         from apps.recruiting.models import Application

@@ -35,7 +35,7 @@ class Command(BaseCommand):
         call_command("seed")
         rnd = random.Random(2026)
         org, _ = Organization.objects.get_or_create(
-            name="Демо-компания", defaults={"status": "active", "plan": Plan.objects.get(code="business"), "paid_until": timezone.now() + timedelta(days=365)})
+            name="Демо-компания", defaults={"status": "active", "plan": Plan.objects.get(code="business"), "application_credits": 500})
         user, created = User.objects.get_or_create(email=email, defaults={"full_name": "Демо Владелец"})
         user.set_password(password)
         user.save()

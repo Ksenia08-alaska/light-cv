@@ -3,7 +3,7 @@ from django.core.management.base import BaseCommand
 from apps.accounts.models import Plan, User
 
 PLANS = [
-    dict(code="trial", name="Пробный", max_active_campaigns=1, max_candidates_per_month=15, max_users=2, ai_enabled=True, is_trial=True, price_note="бесплатно, 14 дней"),
+    dict(code="trial", name="Пробный", max_active_campaigns=1, max_candidates_per_month=15, max_users=2, ai_enabled=True, is_trial=True, price_note="3 бесплатные анкеты"),
     dict(code="start", name="Старт", max_active_campaigns=3, max_candidates_per_month=150, max_users=5, ai_enabled=True, price_note=""),
     dict(code="business", name="Бизнес", max_active_campaigns=10, max_candidates_per_month=1000, max_users=20, ai_enabled=True, price_note=""),
     dict(code="enterprise", name="Корпоративный", max_active_campaigns=100, max_candidates_per_month=10000, max_users=200, ai_enabled=True, price_note="индивидуально"),

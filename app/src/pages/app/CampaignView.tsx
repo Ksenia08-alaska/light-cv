@@ -614,7 +614,7 @@ function Setup({ campaign, onPublish, pending }: { campaign: any; onPublish: () 
 
 export function launchReady(c: any, me: any) {
   const rolesOk = c.kind === 'pool' || (c.roles.length > 0 && c.roles.every((r: any) => r.criteria_confirmed));
-  return rolesOk && !me?.user?.verification_required && !!me?.organization?.can_operate;
+  return rolesOk && !me?.user?.verification_required && !!me?.organization?.can_operate && (me?.organization?.credits?.left ?? 0) > 0;
 }
 
 function Launch({ campaign: c, onPublish, pending, onGo, dirty }: { campaign: any; onPublish: () => void; pending: boolean; onGo?: () => void; dirty?: boolean }) {
@@ -643,6 +643,11 @@ function Launch({ campaign: c, onPublish, pending, onGo, dirty }: { campaign: an
       : []),
     { key: 'email', state: me?.user?.verification_required ? 'todo' : 'ok', text: t(me?.user?.verification_required ? 'check.emailTodo' : 'check.email', { email: me?.user?.email || '' }) },
     { key: 'plan', state: me?.organization?.can_operate ? 'ok' : 'todo', text: t('check.plan'), target: undefined },
+    {
+      key: 'credits',
+      state: (me?.organization?.credits?.left ?? 0) > 0 ? 'ok' : 'todo',
+      text: (me?.organization?.credits?.left ?? 0) > 0 ? t('check.credits', { n: me?.organization?.credits?.left ?? 0 }) : t('check.creditsOut'),
+    },
   ];
   return (
     <div className="card" id="launch">

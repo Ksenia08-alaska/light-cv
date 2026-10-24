@@ -6,7 +6,8 @@ export type Org = {
   id: number;
   name: string;
   status: string;
-  access_state: 'trial' | 'active' | 'suspended' | 'trial_expired' | 'paid_expired';
+  access_state: 'trial' | 'active' | 'suspended' | 'trial_expired' | 'paid_expired' | 'no_credits';
+  credits: { total: number; used: number; left: number; free: boolean; free_total: number };
   can_operate: boolean;
   trial_ends_at: string | null;
   paid_until: string | null;

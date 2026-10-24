@@ -12,6 +12,17 @@ const d = t(Astro.props.lang).how;
       <span class="kicker" data-reveal>{d.kicker}</span>
       <h2 class="h2" data-reveal>{d.title}</h2>
     </div>
+    <div class="pillars" data-reveal>
+      {
+        d.pillars.map((p, i) => (
+          <span class="pillar" style={`--i:${i}`}>
+            <i>0{i + 1}</i>
+            {p}
+          </span>
+        ))
+      }
+      <span class="pillar pillar--result">→ {d.pillarsResult}</span>
+    </div>
     <p class="how__caption" data-how-title aria-live="polite">{d.steps[0].title}</p>
 
     <div class="stage" data-stage aria-hidden="true">
@@ -156,6 +167,34 @@ const d = t(Astro.props.lang).how;
   }
   .how__head {
     max-width: 52rem;
+  }
+  .pillars {
+    margin-top: clamp(1.6rem, 3vw, 2.4rem);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .pillar {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 18px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    font-weight: 700;
+    color: #fff;
+  }
+  .pillar i {
+    font-style: normal;
+    font-family: var(--font-display);
+    font-size: 0.8rem;
+    color: var(--yellow-400);
+  }
+  .pillar--result {
+    background: var(--yellow-400);
+    border-color: transparent;
+    color: var(--navy-900);
   }
   .how__caption {
     margin: clamp(40px, 5vw, 64px) 0 0;

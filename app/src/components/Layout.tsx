@@ -5,7 +5,6 @@ import { ClipboardList, Inbox, LayoutDashboard, LogOut, Menu, Settings, Shield, 
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
 import { api, API_URL } from '../lib/api';
-import { fmtDate } from '../lib/format';
 import { Logo } from './ui';
 
 export default function Layout() {
@@ -56,13 +55,23 @@ export default function Layout() {
           )}
         </div>
       );
-    if (org.access_state === 'trial')
+    if (org.access_state === 'trial' || (org.access_state === 'active' && org.credits.left <= 5))
       return (
         <div className="banner">
-          {t('plan.trialBanner', { date: fmtDate(org.trial_ends_at, lang), c: org.plan.max_active_campaigns, n: org.plan.max_candidates_per_month })}
+          {org.credits.free ? t('cr.freeBanner', { left: org.credits.left, total: org.credits.total }) : t('cr.paidBanner', { left: org.credits.left })}
           <span className="spacer" />
           <NavLink className="btn sm yellow" style={{ background: 'var(--navy-800)', color: '#fff' }} to="/app/settings?tab=plan">
-            {t('plan.contact')}
+            {t('cr.topUp')}
+          </NavLink>
+        </div>
+      );
+    if (org.access_state === 'no_credits')
+      return (
+        <div className="banner danger">
+          {t('cr.outBanner')}
+          <span className="spacer" />
+          <NavLink className="btn sm danger" to="/app/settings?tab=plan">
+            {t('cr.topUp')}
           </NavLink>
         </div>
       );

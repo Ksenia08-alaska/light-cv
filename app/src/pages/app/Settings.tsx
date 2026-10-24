@@ -4,8 +4,8 @@ import { useMutation } from '@tanstack/react-query';
 import { api, ApiError, tokens } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
-import { fmtDate } from '../../lib/format';
 import { Alert, Bar, Field, Seg, Switch, Tabs, useToast } from '../../components/ui';
+import { CreditsMeter, CreditsOut, Packages } from './Credits';
 
 type Tab = 'org' | 'profile' | 'plan';
 
@@ -142,37 +142,30 @@ function ProfileTab() {
 }
 
 function PlanTab() {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const { me } = useAuth();
   const org = me!.organization!;
   const p = org.plan;
   const u = org.usage;
   const rows = [
     { label: t('settings.activeCampaigns'), used: u.active_campaigns, max: p.max_active_campaigns },
-    { label: t('settings.candidatesMonth'), used: u.candidates_this_month, max: p.max_candidates_per_month },
     { label: t('settings.users'), used: u.users, max: p.max_users },
   ];
   return (
     <div className="stack">
-      <div className="card">
-        <div className="row between mb">
-          <div>
-            <div className="sec-title">{t('settings.plan')}</div>
-            <h2 className="display" style={{ fontSize: 24 }}>
-              {p.name}
-            </h2>
+      {org.access_state === 'no_credits' ? (
+        <CreditsOut />
+      ) : (
+        <div className="card stack">
+          <div className="row between">
+            <div>
+              <div className="sec-title">{t('settings.plan')}</div>
+              <h2 className="display" style={{ fontSize: 24 }}>
+                {org.credits.free ? t('cr.freeBanner', { left: org.credits.left, total: org.credits.total }).split('.')[0] : p.name}
+              </h2>
+            </div>
           </div>
-          <span className={`badge ${org.can_operate ? 'green' : 'red'}`}>
-            {org.access_state === 'trial'
-              ? `${t('settings.until')} ${fmtDate(org.trial_ends_at, lang)}`
-              : org.access_state === 'active'
-                ? org.paid_until
-                  ? `${t('settings.until')} ${fmtDate(org.paid_until, lang)}`
-                  : 'active'
-                : t(`plan.${org.access_state}`).split('.')[0]}
-          </span>
-        </div>
-        <div className="stack" style={{ gap: 14 }}>
+          <CreditsMeter />
           {rows.map((r) => (
             <div key={r.label}>
               <div className="row between small">
@@ -184,9 +177,9 @@ function PlanTab() {
               <Bar value={Math.min(100, (r.used / Math.max(1, r.max)) * 100)} />
             </div>
           ))}
+          <Packages />
         </div>
-      </div>
-      <Alert kind="yellow">{t('settings.upgradeText')}</Alert>
+      )}
     </div>
   );
 }

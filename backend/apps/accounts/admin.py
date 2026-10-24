@@ -1,9 +1,7 @@
-from datetime import timedelta
 
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.db.models import Count, Q
-from django.utils import timezone
 
 from apps.audit.service import log as audit
 from apps.recruiting.services import notify
@@ -73,12 +71,16 @@ class RiskFilter(admin.SimpleListFilter):
 
 @admin.register(Organization)
 class OrganizationAdmin(admin.ModelAdmin):
-    list_display = ("name", "status_badge", "risk", "plan", "trial_ends_at", "paid_until", "users", "campaigns_n", "candidates_month", "created_at")
+    list_display = ("name", "status_badge", "risk", "plan", "credits_left", "users", "campaigns_n", "candidates_month", "created_at")
     list_filter = ("status", "plan", RiskFilter)
     search_fields = ("name", "memberships__user__email")
     inlines = [MembershipInline, InvitationInline]
-    actions = ["activate_30", "activate_365", "extend_trial", "end_trial", "suspend", "unsuspend"]
+    actions = ["add_20", "add_50", "add_100", "gift_3", "end_trial", "suspend", "unsuspend"]
     readonly_fields = ("created_at", "signup_ip", "risk_text", "expiry_notices")
+
+    @admin.display(description="Анкет осталось")
+    def credits_left(self, obj):
+        return f"{obj.applications_left()} из {obj.application_credits}"
 
     @admin.display(description="Проверка")
     def risk(self, obj):
@@ -89,7 +91,7 @@ class OrganizationAdmin(admin.ModelAdmin):
         return "\n".join(f["text"] for f in obj.risk_flags) if obj.risk_flags else "не найдено"
     fieldsets = (
         (None, {"fields": ("name", "country", "website")}),
-        ("Доступ и тариф", {"fields": ("status", "plan", "trial_ends_at", "paid_until")}),
+        ("Доступ и анкеты", {"fields": ("status", "plan", "application_credits", "paid_until")}),
         ("Данные и письма", {"fields": ("data_retention_days", "ai_enabled", "notify_new_applications", "reply_to_email")}),
         ("Проверка регистрации", {"fields": ("signup_ip", "risk_text")}),
         ("Для администратора", {"fields": ("admin_notes", "expiry_notices", "created_at")}),
@@ -104,8 +106,8 @@ class OrganizationAdmin(admin.ModelAdmin):
     @admin.display(description="Статус")
     def status_badge(self, obj):
         state = obj.access_state
-        return {"trial": "Пробный", "active": "Активна", "suspended": "⛔ Заблокирована",
-                "trial_expired": "⏰ Пробный истёк", "paid_expired": "⏰ Оплата истекла"}.get(state, state)
+        return {"trial": "Бесплатные анкеты", "active": "Пакет оплачен", "suspended": "⛔ Заблокирована",
+                "trial_expired": "⏰ Пробный истёк", "paid_expired": "⏰ Оплата истекла", "no_credits": "⛔ Анкеты закончились"}.get(state, state)
 
     @admin.display(description="Польз.")
     def users(self, obj):
@@ -119,48 +121,48 @@ class OrganizationAdmin(admin.ModelAdmin):
     def candidates_month(self, obj):
         return obj.completed_this_month()
 
-    def _activate(self, request, qs, days):
-        default = Plan.objects.filter(is_trial=False).order_by("max_candidates_per_month").first()
+    def _add(self, request, qs, n):
+        paid = Plan.objects.filter(is_trial=False).order_by("max_candidates_per_month").first()
         for org in qs:
-            org.status = Organization.Status.ACTIVE
+            org.application_credits = max(org.application_credits, org.applications_used()) + n
+            if org.status != Organization.Status.SUSPENDED:
+                org.status = Organization.Status.ACTIVE
             if not org.plan or org.plan.is_trial:
-                org.plan = default
-            base = org.paid_until if org.paid_until and org.paid_until > timezone.now() else timezone.now()
-            org.paid_until = base + timedelta(days=days)
+                org.plan = paid
             org.save()
-            audit("platform.org_activated", organization=org, user=request.user, obj=org, data={"days": days, "plan": str(org.plan)})
-            notify.plan_activated(org, org.paid_until, "Тариф активирован")
-        self.message_user(request, f"Активировано: {qs.count()}", messages.SUCCESS)
+            audit("platform.credits_added", organization=org, user=request.user, obj=org, data={"added": n})
+            notify.credits_added(org, n)
+        self.message_user(request, f"Добавлено по {n} анкет: {qs.count()} комп.", messages.SUCCESS)
 
-    @admin.action(description="Активировать тариф на 30 дней")
-    def activate_30(self, request, qs):
-        self._activate(request, qs, 30)
+    @admin.action(description="Добавить пакет: 20 анкет")
+    def add_20(self, request, qs):
+        self._add(request, qs, 20)
 
-    @admin.action(description="Активировать тариф на 365 дней")
-    def activate_365(self, request, qs):
-        self._activate(request, qs, 365)
+    @admin.action(description="Добавить пакет: 50 анкет")
+    def add_50(self, request, qs):
+        self._add(request, qs, 50)
 
-    @admin.action(description="Продлить пробный период на 14 дней")
-    def extend_trial(self, request, qs):
+    @admin.action(description="Добавить пакет: 100 анкет")
+    def add_100(self, request, qs):
+        self._add(request, qs, 100)
+
+    @admin.action(description="Подарить ещё 3 бесплатные анкеты")
+    def gift_3(self, request, qs):
         for org in qs:
-            base = org.trial_ends_at if org.trial_ends_at and org.trial_ends_at > timezone.now() else timezone.now()
-            org.trial_ends_at = base + timedelta(days=14)
-            org.status = Organization.Status.TRIAL
-            org.save()
-            audit("platform.trial_extended", organization=org, user=request.user, obj=org)
-            notify.plan_activated(org, org.trial_ends_at, "Пробный период продлён")
-        self.message_user(request, "Пробный период продлён", messages.SUCCESS)
+            org.application_credits = max(org.application_credits, org.applications_used()) + 3
+            org.save(update_fields=["application_credits"])
+            audit("platform.credits_gift", organization=org, user=request.user, obj=org, data={"added": 3})
+        self.message_user(request, "Подарено по 3 анкеты", messages.SUCCESS)
 
-    @admin.action(description="Завершить пробный период сейчас (повторная регистрация)")
+    @admin.action(description="Забрать оставшиеся бесплатные анкеты (повторная регистрация)")
     def end_trial(self, request, qs):
         n = 0
         for org in qs.filter(status=Organization.Status.TRIAL):
-            org.trial_ends_at = timezone.now()
-            org.expiry_notices = {f"trial:{org.trial_ends_at.date().isoformat()}": ["3d", "1d", "ended"]}  # без писем «закончился»
-            org.save(update_fields=["trial_ends_at", "expiry_notices"])
+            org.application_credits = org.applications_used()
+            org.save(update_fields=["application_credits"])
             audit("platform.trial_ended", organization=org, user=request.user, obj=org)
             n += 1
-        self.message_user(request, f"Пробный период завершён: {n}", messages.SUCCESS)
+        self.message_user(request, f"Бесплатные анкеты обнулены: {n}", messages.SUCCESS)
 
     @admin.action(description="Заблокировать доступ")
     def suspend(self, request, qs):

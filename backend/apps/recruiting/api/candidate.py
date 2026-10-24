@@ -72,7 +72,7 @@ def _campaign_info(c: Campaign):
         "kind": c.kind,
         "roles": [r.title for r in c.roles.all()],
         "language": c.language,
-        "is_open": c.is_open and org.can_operate,
+        "is_open": c.is_open and org.can_operate and org.applications_left() > 0,
         "closed_reason": None if c.is_open else ("deadline" if c.status == "active" else "closed"),
         "deadline": c.deadline,
         "collect_telegram": c.collect_telegram,
@@ -160,8 +160,7 @@ def start(request, token):
         raise ValidationError({"detail": "Набор по этой ссылке завершён", "code": "closed"})
     if not org.can_operate:
         raise ValidationError({"detail": "Набор временно приостановлен", "code": "paused"})
-    plan = org.effective_plan()
-    if org.completed_this_month() >= plan.max_candidates_per_month:
+    if org.applications_left() <= 0:
         raise ValidationError({"detail": "Набор временно приостановлен", "code": "limit"})
     s = StartSerializer(data=request.data)
     s.is_valid(raise_exception=True)
@@ -397,6 +396,7 @@ def submit(request):
         from apps.recruiting.services import notify
 
         notify.candidate_submitted(app)
+        transaction.on_commit(lambda: notify.credits_check(app.campaign.organization))
     return Response({"status": "submitted", "report_available": True})
 
 

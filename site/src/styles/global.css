@@ -220,11 +220,16 @@ select {
 /* Совсем узкие телефоны (320–360 px) */
 @media (max-width: 370px) {
   .h2 {
-    font-size: 1.62rem;
+    font-size: 1.5rem;
   }
 }
 @media (max-width: 370px) {
   .principles__title {
     font-size: 1.75rem !important;
+  }
+}
+@media (max-width: 430px) and (min-width: 371px) {
+  .h2 {
+    font-size: 1.85rem;
   }
 }

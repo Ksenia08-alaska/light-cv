@@ -1,4 +1,3 @@
-// @ts-check
 import { defineConfig } from 'astro/config';
 
 // На Vercel проверяем, что задан адрес кабинета — иначе кнопки «Войти» и «Попробовать» поведут на localhost.

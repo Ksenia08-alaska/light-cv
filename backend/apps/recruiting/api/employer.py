@@ -119,6 +119,8 @@ def campaign_publish(request, pk):
 
     require_verified(request)
     require_operational(org)
+    if org.applications_left() <= 0:
+        raise PaymentRequired("Анкеты закончились. Пополните пакет анкет, чтобы опубликовать кампанию.")
     plan = org.effective_plan()
     active = org.campaigns.filter(status=Campaign.Status.ACTIVE).exclude(pk=c.pk).count()
     if active >= plan.max_active_campaigns:

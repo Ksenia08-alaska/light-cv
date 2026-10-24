@@ -468,17 +468,6 @@ function painStack() {
       });
     });
   }
-  $$('[data-count]').forEach((el) => {
-    const to = Number(el.dataset.count || 0);
-    if (reduce) return void (el.textContent = String(to));
-    const o = { v: 0 };
-    ScrollTrigger.create({
-      trigger: el,
-      start: 'top 85%',
-      once: true,
-      onEnter: () => gsap.to(o, { v: to, duration: 2.2, ease: 'power3.out', onUpdate: () => (el.textContent = String(Math.round(o.v))) }),
-    });
-  });
 }
 
 /* ---------------- «Три режима»: горизонтальная лента с защёлкиванием ---------------- */

@@ -50,6 +50,8 @@ def org_payload(org: Organization):
         "status": org.status,
         "access_state": org.access_state,
         "can_operate": org.can_operate,
+        "credits": {"total": org.application_credits, "used": org.applications_used(), "left": org.applications_left(),
+                    "free": org.is_free, "free_total": settings.FREE_APPLICATIONS},
         "trial_ends_at": org.trial_ends_at,
         "paid_until": org.paid_until,
         "country": org.country,
@@ -126,7 +128,7 @@ def signup(request):
         trial = Plan.objects.filter(is_trial=True).first()
         org = Organization.objects.create(
             name=d["company"], country=d.get("country", ""), plan=trial,
-            status=Organization.Status.TRIAL, trial_ends_at=timezone.now() + timedelta(days=settings.TRIAL_DAYS),
+            status=Organization.Status.TRIAL, application_credits=settings.FREE_APPLICATIONS,
             signup_ip=client_ip(request),
         )
         user = User.objects.create_user(email=d["email"], password=d["password"], full_name=d["full_name"], language=d["language"])
@@ -292,6 +294,17 @@ def password_reset_confirm(request):
     cache.delete(f"login-fails:{user.email}")
     audit("user.password_reset", user=user, request=request)
     return Response({**tokens_for(user), **me_payload(user)})
+
+
+# ---------------- пакеты анкет ----------------
+
+@api_view(["POST"])
+@permission_classes([HasOrg])
+def package_request(request):
+    size = str(request.data.get("size", ""))[:40] or "не указан"
+    notify.package_request(request.org, request.user, size)
+    audit("org.package_request", organization=request.org, user=request.user, data={"size": size}, request=request)
+    return Response({"ok": True})
 
 
 # ---------------- приглашения ----------------

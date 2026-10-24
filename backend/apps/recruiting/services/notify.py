@@ -69,8 +69,8 @@ def welcome(user, org, verify_link: str | None = None):
         lang="ru" if ru else "en",
         title=f"Здравствуйте, {user.full_name or user.email}!" if ru else f"Hello, {user.full_name or user.email}!",
         lines=[
-            f"Компания «{org.name}» зарегистрирована. Пробный период — {settings.TRIAL_DAYS} дней." if ru
-            else f"“{org.name}” is registered. Your trial lasts {settings.TRIAL_DAYS} days.",
+            f"Компания «{org.name}» зарегистрирована. У вас {settings.FREE_APPLICATIONS} бесплатные анкеты кандидатов — без ограничения по времени." if ru
+            else f"“{org.name}” is registered. You have {settings.FREE_APPLICATIONS} free candidate questionnaires, with no time limit.",
             "С чего начать:\n1. Создайте кампанию и опишите вакансию.\n2. Проверьте вопросы анкеты и подтвердите критерии роли.\n"
             "3. Опубликуйте анкету и отправьте ссылку кандидатам." if ru else
             "How to start:\n1. Create a campaign and describe the vacancy.\n2. Review the questions and confirm the role criteria.\n"
@@ -206,6 +206,61 @@ def plan_activated(org, until, what: str):
         team_emails(org, ("owner",)),
         title=what,
         lines=[f"Компания «{org.name}»: доступ к Light CV открыт до {timezone.localtime(until):%d.%m.%Y}.", f"Тариф: {org.effective_plan().name}."],
+        button=("Открыть кабинет", _app_link("/app")),
+    )
+
+
+def credits_check(org):
+    """После каждой отправленной анкеты: предупредить, когда осталась одна и когда закончились."""
+    from apps.accounts.models import Organization
+
+    left = org.applications_left()
+    if left > 1:
+        return
+    key = f"credits:{org.application_credits}"
+    sent = list((org.expiry_notices or {}).get(key, []))
+    when = "out" if left <= 0 else "one"
+    if when in sent:
+        return
+    free = org.is_free
+    if when == "one":
+        title = "Осталась 1 бесплатная анкета" if free else "Осталась 1 анкета в пакете"
+        lines = [f"В компании «{org.name}» осталась одна анкета. Следующий кандидат пройдёт её, а дальше набор приостановится.",
+                 "Чтобы не терять откликов, пополните пакет заранее — ответьте на это письмо или откройте раздел «Анкеты»."]
+    else:
+        title = "Бесплатные анкеты закончились" if free else "Анкеты в пакете закончились"
+        lines = [f"Все анкеты компании «{org.name}» использованы. Кампании, кандидаты и результаты сохранены и доступны.",
+                 "Новые кандидаты не смогут пройти анкету, пока вы не пополните пакет. Ответьте на это письмо — подберём пакет под ваш поток откликов."]
+    send_later(title, _owners(org), title=title, lines=lines,
+               button=("Пополнить анкеты", _app_link("/app/settings?tab=plan")),
+               reply_to=(settings.PLATFORM_NOTIFY_EMAILS or [None])[0])
+    if when == "out":
+        _platform(
+            f"Light CV: у «{org.name}» закончились {'бесплатные ' if free else ''}анкеты",
+            title=f"{org.name}: анкеты закончились",
+            lines=[f"Владелец: {', '.join(team_emails(org, ('owner',)))}", f"Использовано анкет: {org.applications_used()}",
+                   "Хороший момент написать и предложить пакет."],
+            button=("Открыть компанию в админке", _admin_link(f"accounts/organization/{org.pk}/change/")),
+        )
+    Organization.objects.filter(pk=org.pk).update(expiry_notices={**(org.expiry_notices or {}), key: sent + [when]})
+
+
+def package_request(org, user, size: str):
+    _platform(
+        f"Light CV: заявка на пакет анкет — {org.name}",
+        title=f"{org.name} хочет пакет: {size}",
+        lines=[f"Кто: {user.full_name} <{user.email}>", f"Использовано анкет: {org.applications_used()} из {org.application_credits}"],
+        button=("Открыть компанию в админке", _admin_link(f"accounts/organization/{org.pk}/change/")),
+        reply_to=user.email,
+    )
+
+
+def credits_added(org, n: int):
+    send_later(
+        f"Пакет анкет пополнен: +{n}",
+        team_emails(org, ("owner",)),
+        title=f"Добавлено анкет: {n}",
+        lines=[f"Компания «{org.name}»: теперь доступно анкет — {org.applications_left()}.", "Набор кандидатов снова открыт."],
         button=("Открыть кабинет", _app_link("/app")),
     )
 

@@ -198,7 +198,8 @@ OPENROUTER_BASE_URL = env("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 AI_TIMEOUT = float(env("AI_TIMEOUT", "90"))
 
 # --- Продукт ---
-TRIAL_DAYS = int(env("TRIAL_DAYS", "14"))
+TRIAL_DAYS = int(env("TRIAL_DAYS", "14"))  # больше не используется: пробный доступ — это бесплатные анкеты
+FREE_APPLICATIONS = int(env("FREE_APPLICATIONS", "3"))
 STRICT_GRACE_SECONDS = int(env("STRICT_GRACE_SECONDS", "90"))
 EXPORT_LINK_HOURS = int(env("EXPORT_LINK_HOURS", "72"))
 

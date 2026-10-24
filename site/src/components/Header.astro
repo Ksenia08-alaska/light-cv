@@ -9,10 +9,10 @@ const { lang } = Astro.props;
 const d = t(lang);
 const home = lang === 'ru' ? '/' : '/en/';
 const links = [
+  { href: '#pain', label: d.nav.pain },
   { href: '#how', label: d.nav.how },
-  { href: '#modes', label: d.nav.modes },
-  { href: '#team', label: d.nav.team },
-  { href: '#principles', label: d.nav.principles },
+  { href: '#audience', label: d.nav.audience },
+  { href: '#market', label: d.nav.market },
 ];
 ---
 
