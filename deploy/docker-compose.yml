@@ -1,5 +1,8 @@
 # Продакшен-бэкенд Light CV: PostgreSQL + Redis + Django (gunicorn) + Celery + автоматический HTTPS (Caddy) + бэкапы.
-# Запуск на сервере:  cp .env.prod.example .env  → заполнить →  docker compose up -d --build
+#
+# Запуск на сервере:  bash setup.sh  (создаст .env)  →  docker compose up -d --build
+# * Сервер уже с nginx (другие сайты): API слушает только 127.0.0.1:${API_PORT:-8010}, nginx проксирует (deploy/nginx-lightcv.conf).
+# * Пустой сервер без nginx: docker compose --profile caddy up -d --build — HTTPS выдаст встроенный Caddy.
 services:
   db:
     image: postgres:16-alpine
@@ -28,9 +31,12 @@ services:
     env_file: .env
     environment: &djangoenv
       DEBUG: "0"
+      WEB_WORKERS: ${WEB_WORKERS:-2}
       DATABASE_URL: postgres://lightcv:${POSTGRES_PASSWORD}@db:5432/lightcv
       REDIS_URL: redis://redis:6379/0
       MEDIA_ROOT: /app/media
+    ports:
+      - "127.0.0.1:${API_PORT:-8010}:8000"
     volumes:
       - media:/app/media
     depends_on:
@@ -48,7 +54,7 @@ services:
     restart: unless-stopped
     env_file: .env
     environment: *djangoenv
-    command: celery -A config worker -l info --concurrency 4
+    command: celery -A config worker -l info --concurrency ${CELERY_CONCURRENCY:-2}
     volumes:
       - media:/app/media
     depends_on: [api]
@@ -63,6 +69,7 @@ services:
 
   caddy:
     image: caddy:2-alpine
+    profiles: ["caddy"]
     restart: unless-stopped
     ports: ["80:80", "443:443"]
     environment:
