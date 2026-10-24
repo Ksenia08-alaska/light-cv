@@ -1,6 +1,6 @@
 ---
 import Logo from './Logo.astro';
-import { t, altHref, type Lang } from '../i18n';
+import { t, type Lang } from '../i18n';
 import { APP_URL } from '../config';
 interface Props {
   lang: Lang;
@@ -38,20 +38,30 @@ const links = [
   </div>
 
   <div class="mmenu" id="mobile-menu" data-mmenu hidden>
-    <nav class="mmenu__nav">
+    <nav class="mmenu__nav" aria-label="Menu">
       {
         links.map((l, i) => (
-          <a href={l.href} data-scroll-link style={`--i:${i}`}>
+          <a href={l.href} data-scroll-link style={`--i:${i}`} class="mmenu__item">
             <span class="mmenu__num">0{i + 1}</span>
-            {l.label}
+            <span class="mmenu__txt">
+              <b>{l.label}</b>
+              <small>{d.nav.hints[i]}</small>
+            </span>
+            <svg class="mmenu__arrow" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
           </a>
         ))
       }
     </nav>
-    <div class="mmenu__foot">
-      <a class="btn" href={`${APP_URL}/signup`}>{d.nav.tryFree}</a>
-      <a class="mmenu__lang" href={`${APP_URL}/login`}>{d.nav.login}</a>
-      <a class="mmenu__lang" href={altHref(lang)}>{lang === 'ru' ? 'English' : 'Русский'}</a>
+    <div class="mmenu__foot" style="--i:5">
+      <p class="mmenu__offer"><span class="mmenu__dot"></span>{d.nav.offer}</p>
+      <a class="btn mmenu__btn" href={`${APP_URL}/signup`}>{d.nav.tryFree}</a>
+      <a class="mmenu__login" href={`${APP_URL}/login`}>{d.nav.login}</a>
+      <div class="mmenu__langs" role="group" aria-label="Language">
+        <a href="/" class:list={{ on: lang === 'ru' }} hreflang="ru">RU</a>
+        <a href="/en/" class:list={{ on: lang === 'en' }} hreflang="en">EN</a>
+      </div>
     </div>
   </div>
 </header>
@@ -202,53 +212,161 @@ const links = [
     position: fixed;
     inset: 0;
     z-index: -1;
-    padding: 110px var(--gutter) 32px;
+    padding: 96px var(--gutter) calc(24px + env(safe-area-inset-bottom));
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    background: radial-gradient(120% 70% at 0% 0%, rgba(247, 201, 72, 0.16), transparent 60%), var(--navy-950);
+    gap: 22px;
+    overflow-y: auto;
+    background:
+      radial-gradient(90% 50% at 100% 0%, rgba(14, 165, 240, 0.18), transparent 60%),
+      radial-gradient(80% 45% at 0% 100%, rgba(247, 201, 72, 0.14), transparent 60%),
+      var(--navy-950);
+    animation: mmOpen 0.45s var(--ease) both;
   }
   .mmenu[hidden] {
     display: none;
   }
-  .mmenu__nav {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
+  @keyframes mmOpen {
+    from {
+      clip-path: inset(0 0 100% 0 round 0 0 40px 40px);
+    }
+    to {
+      clip-path: inset(0 0 0 0 round 0);
+    }
   }
-  .mmenu__nav a {
-    display: flex;
-    align-items: baseline;
-    gap: 1rem;
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: clamp(1.9rem, 8vw, 2.6rem);
-    line-height: 1.25;
+  .mmenu__nav {
+    display: grid;
+    gap: 10px;
+  }
+  .mmenu__item {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 18px;
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
     text-decoration: none;
-    animation: mmIn 0.6s var(--ease) both;
-    animation-delay: calc(var(--i) * 70ms + 80ms);
+    color: #fff;
+    animation: mmIn 0.55s var(--ease) both;
+    animation-delay: calc(var(--i) * 60ms + 120ms);
+    transition: background 0.25s, border-color 0.25s;
+  }
+  .mmenu__item:active {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(247, 201, 72, 0.5);
   }
   .mmenu__num {
-    font-family: var(--font-body);
-    font-size: 0.8rem;
-    font-weight: 700;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: rgba(247, 201, 72, 0.14);
     color: var(--yellow-400);
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 0.85rem;
+  }
+  .mmenu__txt {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .mmenu__txt b {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 1.2rem;
+    line-height: 1.2;
+  }
+  .mmenu__txt small {
+    font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.6);
+  }
+  .mmenu__arrow {
+    color: rgba(255, 255, 255, 0.45);
   }
   .mmenu__foot {
+    margin-top: auto;
+    display: grid;
+    gap: 12px;
+    animation: mmIn 0.55s var(--ease) both;
+    animation-delay: 420ms;
+  }
+  .mmenu__offer {
+    margin: 0 0 4px;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 1rem;
-  }
-  .mmenu__lang {
+    justify-content: center;
+    gap: 8px;
     font-weight: 700;
+    font-size: 0.9rem;
+    color: var(--yellow-300, #ffdb7a);
+  }
+  .mmenu__dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--yellow-400);
+    box-shadow: 0 0 0 4px rgba(247, 201, 72, 0.2);
+  }
+  .mmenu__btn {
+    width: 100%;
+    min-height: 54px;
+  }
+  .mmenu__login {
+    display: grid;
+    place-items: center;
+    min-height: 52px;
+    border-radius: 999px;
+    border: 1.5px solid rgba(255, 255, 255, 0.25);
+    color: #fff;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .mmenu__langs {
+    justify-self: center;
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+  }
+  .mmenu__langs a {
+    padding: 6px 16px;
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 0.85rem;
+    text-decoration: none;
     color: rgba(255, 255, 255, 0.7);
+  }
+  .mmenu__langs a.on {
+    background: #fff;
+    color: var(--navy-900);
   }
   @keyframes mmIn {
     from {
       opacity: 0;
-      transform: translateY(30px);
+      transform: translateY(18px);
+    }
+  }
+  @media (max-height: 640px) {
+    .mmenu__item {
+      padding: 11px 14px;
+    }
+    .mmenu__txt small {
+      display: none;
+    }
+    .mmenu__offer {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .mmenu,
+    .mmenu__item,
+    .mmenu__foot {
+      animation: none;
     }
   }
 

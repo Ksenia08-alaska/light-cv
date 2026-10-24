@@ -19,6 +19,8 @@ export const en: Dict = {
     tryFree: 'Try for free',
     menu: 'Menu',
     close: 'Close',
+    hints: ['4 steps from vacancy to decision', 'One hire, a team, a talent pool', 'Ready-made team options', 'AI highlights, people decide'],
+    offer: '14 days free · no card',
   },
   hero: {
     eyebrow: 'Assessment & team-building platform',

@@ -3,6 +3,8 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 
 gsap.registerPlugin(ScrollTrigger);
+// на телефоне при прокрутке прячется адресная строка — это не повод пересчитывать страницу (иначе рывки)
+ScrollTrigger.config({ ignoreMobileResize: true });
 
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
@@ -443,7 +445,11 @@ function painStack() {
   };
   fit();
   let rt: number | undefined;
+  let lastW = window.innerWidth;
   window.addEventListener('resize', () => {
+    // реагируем только на смену ширины (поворот, окно), а не на прячущуюся адресную строку
+    if (Math.abs(window.innerWidth - lastW) < 2) return;
+    lastW = window.innerWidth;
     clearTimeout(rt);
     rt = window.setTimeout(() => {
       fit();
