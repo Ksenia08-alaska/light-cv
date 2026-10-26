@@ -24,7 +24,7 @@ export const en: Dict = {
   },
   hero: {
     eyebrow: 'Hiring without unnecessary interviews',
-    lines: ['The best candidates', 'for your business'],
+    lines: ['Stop doing', 'your team’s work,', 'hire the best'],
     lead:
       'One app assesses everyone: psychological profile, skills, stress resilience and work capacity. You see strengths and weaknesses before meeting — and spend time only on the best.',
     note: '3 questionnaires free · no card, no deadline',

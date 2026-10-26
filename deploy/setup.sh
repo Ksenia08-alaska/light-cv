@@ -15,6 +15,9 @@ read -rp "Почта, с которой уходят письма (Gmail): " MAI
 read -rsp "Пароль приложения Gmail (16 букв, без пробелов, ввод не виден): " MAILPASS; echo
 read -rp "Куда слать уведомления команде Light CV [$MAILUSER]: " NOTIFY; NOTIFY=${NOTIFY:-$MAILUSER}
 MAILPASS=$(echo "$MAILPASS" | tr -d ' ')
+# адреса без https:// дополняем сами
+fix() { case "$1" in http://*|https://*) echo "${1%/}";; *) echo "https://${1%/}";; esac; }
+APP=$(fix "$APP"); SITE=$(fix "$SITE")
 umask 077
 cat > .env <<ENV
 API_DOMAIN=$DOMAIN

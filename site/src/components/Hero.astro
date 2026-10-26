@@ -68,7 +68,7 @@ const cards = Array.from({ length: 54 }, (_, i) => {
       {
         d.hero.lines.map((line, i) => (
           <span class="hero__mask">
-            <span class:list={['hero__line', { 'hero__line--light': i === 0 }]}>{line}</span>
+            <span class:list={['hero__line', { 'hero__line--light': i === d.hero.lines.length - 1 }]}>{line}</span>
           </span>
         ))
       }
@@ -291,7 +291,7 @@ const cards = Array.from({ length: 54 }, (_, i) => {
     margin: 0;
     font-family: var(--font-display);
     font-weight: 800;
-    font-size: clamp(2.3rem, 6.3vw, 6.6rem);
+    font-size: clamp(2.1rem, 5.6vw, 5.8rem);
     line-height: 1;
     letter-spacing: -0.035em;
   }
@@ -397,9 +397,11 @@ const cards = Array.from({ length: 54 }, (_, i) => {
       width: 100%;
     }
   }
-  @media (max-width: 370px) {
+  /* телефон: три строки заголовка без переносов внутри строки */
+  @media (max-width: 600px) {
     .hero__title {
-      font-size: 1.95rem;
+      font-size: 7.7vw;
+      line-height: 1.04;
     }
   }
   /* Телефон боком: низкий экран */
