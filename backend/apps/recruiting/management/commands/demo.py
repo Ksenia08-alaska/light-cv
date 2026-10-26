@@ -29,9 +29,29 @@ class Command(BaseCommand):
         parser.add_argument("--email", default="demo@lightcv.local")
         parser.add_argument("--password", default="LightDemo2026!")
         parser.add_argument("--candidates", type=int, default=18)
+        parser.add_argument("--ai", action="store_true", help="Прогнать ИИ-анализ по кандидатам демо-компании (без писем)")
+
+    def handle(self, *args, ai=False, **opts):
+        self._create(**opts)
+        if ai:
+            self._run_ai()
+
+    def _run_ai(self):
+        from apps.ai.client import is_configured
+        from apps.recruiting.tasks import process_application
+
+        if not is_configured():
+            self.stdout.write(self.style.WARNING("ИИ не настроен (нет OPENROUTER_API_KEY) — пропускаю"))
+            return
+        apps = list(Application.objects.filter(campaign__organization__name="Демо-компания").exclude(ai_status="done").values_list("pk", flat=True))
+        for i, pk in enumerate(apps, 1):
+            process_application(pk, notify=False)
+            st = Application.objects.get(pk=pk).ai_status
+            self.stdout.write(f"ИИ-анализ {i}/{len(apps)}: {st}")
+        self.stdout.write(self.style.SUCCESS("ИИ-анализ демо-кандидатов готов"))
 
     @transaction.atomic
-    def handle(self, *args, email, password, candidates, **opts):
+    def _create(self, *, email, password, candidates, **opts):
         call_command("seed")
         rnd = random.Random(2026)
         org, _ = Organization.objects.get_or_create(

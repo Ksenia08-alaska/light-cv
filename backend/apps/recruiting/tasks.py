@@ -60,7 +60,7 @@ def rescore(app: Application, *, save=True):
 
 
 @shared_task
-def process_application(app_id: int):
+def process_application(app_id: int, notify: bool = True):
     """Расчёт баллов → ИИ (резюме, открытые ответы, объяснение) → повторный расчёт."""
     from apps.ai import service as ai
     from apps.ai.client import AIError, is_configured
@@ -73,7 +73,8 @@ def process_application(app_id: int):
         app.ai_status = "disabled"
         app.save(update_fields=["ai_status"])
         audit("application.scored", organization=org, obj=app, actor="system", data={"version": app.scoring_version, "ai": False})
-        _notify_new(app)
+        if notify:
+            _notify_new(app)
         return
 
     app.ai_status = "pending"
@@ -109,7 +110,8 @@ def process_application(app_id: int):
     app.ai_status = "failed" if failed else "done"
     app.save()
     audit("application.scored", organization=org, obj=app, actor="system", data={"version": app.scoring_version, "ai": not failed})
-    _notify_new(app)
+    if notify:
+        _notify_new(app)
 
 
 def _notify_new(app):
