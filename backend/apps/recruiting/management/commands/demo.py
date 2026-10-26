@@ -38,6 +38,7 @@ class Command(BaseCommand):
             name="Демо-компания", defaults={"status": "active", "plan": Plan.objects.get(code="business"), "application_credits": 500})
         user, created = User.objects.get_or_create(email=email, defaults={"full_name": "Демо Владелец"})
         user.set_password(password)
+        user.email_verified = True  # демо-вход без письма-подтверждения
         user.save()
         Membership.objects.update_or_create(user=user, defaults={"organization": org, "role": "owner", "is_active": True})
 
