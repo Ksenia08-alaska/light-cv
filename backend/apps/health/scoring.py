@@ -17,7 +17,8 @@ def norm(code: str, value) -> float | None:
         return None
     if not 1 <= v <= 5:
         return None
-    if ITEMS[code][4]:
+    item = ITEMS.get(code)  # свои вопросы компании (X…) — прямые, без разворота
+    if item and item[4]:
         v = 6 - v
     return (v - 1) * 25.0
 
@@ -68,4 +69,10 @@ def aggregate(responses: list[dict], assigned: int, completed: int, min_group: i
         # индекс по командной шкале тоже требует достаточного числа ответивших на эти пункты
         if len(vals) >= min_group:
             ix[key] = round(mean(vals), 1)
-    return {**base, "suppressed": False, "indices": ix, "total": total(ix)}
+    custom = {}
+    for code in {c for a in responses for c in a if c.startswith("X")}:
+        vals = [norm(code, a.get(code)) for a in responses]
+        vals = [v for v in vals if v is not None]
+        if len(vals) >= min_group:
+            custom[code] = round(mean(vals), 1)
+    return {**base, "suppressed": False, "indices": ix, "total": total(ix), "custom": custom}

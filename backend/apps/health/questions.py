@@ -136,7 +136,7 @@ def block_for(number: int) -> str:
     return BLOCK_ORDER[(number - 1) % len(BLOCK_ORDER)]
 
 
-def survey(block: str, lang: str) -> dict:
+def survey(block: str, lang: str, custom: list | None = None) -> dict:
     li = 1 if lang_of(lang) == "ru" else 2
     L = lang_of(lang)
 
@@ -147,6 +147,7 @@ def survey(block: str, lang: str) -> dict:
         "scale": SCALE[L],
         "core": [item(c) for c in CORE],
         "block": {"code": block, "title": BLOCKS[block][L], "items": [item(c) for c in BLOCKS[block]["items"]]},
+        "custom": [{"code": c["code"], "text": c["text"], "skip": "skip", "skip_label": SKIP["skip"][L]} for c in (custom or [])],
         "help": {
             "topics": [{"value": k, "label": v[L]} for k, v in HELP_TOPICS.items()],
             "recipients": [{"value": k, "label": v[L]} for k, v in HELP_RECIPIENTS.items()],

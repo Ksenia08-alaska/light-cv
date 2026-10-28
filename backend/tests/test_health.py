@@ -205,3 +205,98 @@ class HealthTest(TestCase):
         self.assertEqual(r.json()["full_name"], app.candidate.full_name)
         self.assertEqual(api.post(f"/api/health/hire/{app.pk}", {}, format="json").status_code, 200)  # повтор не создаёт дубль
         self.assertEqual(Employee.objects.filter(application=app).count(), 1)
+
+
+@override_settings(TASKS_SYNC=True, REST_FRAMEWORK=NO_THROTTLE, REQUIRE_EMAIL_VERIFICATION=False, OPENROUTER_API_KEY="")
+class HealthExtrasTest(HealthTest):
+    test_full_cycle_anonymity_and_signals = test_help_routing_and_visibility = test_reminders_close_and_hire = test_hire_from_candidate = None
+
+    def test_import_preview_and_commit(self):
+        self.enable()
+        self.team("Продажи")
+        text = "ФИО;Почта;Должность;Отдел;Дата приёма\nИванов Иван;ivan@acme.test;Менеджер;продажи;01.03.2025\nОлег Склад;;Кладовщик;Склад;\nПовтор;ivan@acme.test;;;"
+        r = self.api.post("/api/health/import", {"text": text}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        d = r.json()
+        self.assertEqual(d["mapping"]["email"], "Почта")
+        self.assertEqual([x["issues"] for x in d["rows"]], [[], ["no_email"], ["dup_file"]])
+        # пользователь удалил дубль, исправил строку и подтвердил
+        items = [{**x, "team_name": x["team"]} for x in d["rows"][:2]]
+        r = self.api.post("/api/health/employees", {"items": items}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(len(r.json()["created"]), 2)
+        self.assertEqual(Employee.objects.get(email="ivan@acme.test").team.name, "Продажи")  # нашлась существующая без учёта регистра
+        oleg = Employee.objects.get(full_name="Олег Склад")
+        self.assertEqual(oleg.team.name, "Склад")  # новая команда создана
+        self.assertEqual(oleg.email, "")
+        rows = self.api.get("/api/health/employees").json()
+        self.assertTrue(all(x["link"].startswith("http") and "/me/" in x["link"] for x in rows))
+        self.assertEqual(self.api.post(f"/api/health/employees/{oleg.pk}/resend").status_code, 400)  # почты нет — только ссылка
+        # xlsx
+        import io
+        from openpyxl import Workbook
+
+        wb = Workbook()
+        wb.active.append(["Сотрудник", "Email", "Команда"])
+        wb.active.append(["Жуков Павел", "pav@acme.test", "Доставка"])
+        buf = io.BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+        buf.name = "staff.xlsx"
+        r = self.api.post("/api/health/import", {"file": buf}, format="multipart")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["rows"][0]["full_name"], "Жуков Павел")
+        # руководитель импортировать не может
+        self.assertEqual(self.lead_api.post("/api/health/import", {"text": text}, format="json").status_code, 403)
+
+    def test_custom_questions_plan_reminder_and_after(self):
+        self.enable()
+        t = self.team("Продажи", manager=self.boss.pk)
+        self.staff(t, 7, "s")
+        for i in range(4):
+            r = self.api.post("/api/health/questions", {"text": f"Мне понятна новая система премий, вариант {i}"}, format="json")
+        self.assertEqual(r.status_code, 400)  # не больше 3
+        self.api.post("/api/health/start")
+        c1 = PulseCycle.objects.get()
+        self.assertEqual(len(c1.custom), 3)
+        a = c1.assignments.first()
+        info = APIClient().get(f"/api/public/p/{a.token}").json()
+        self.assertEqual(len(info["survey"]["custom"]), 3)
+        codes = codes_for(c1.block) + [q["code"] for q in c1.custom]
+        for asg in c1.assignments.all():
+            ans = {c: 4 for c in codes}
+            ans[c1.custom[0]["code"]] = None  # свой вопрос можно пропустить
+            self.assertEqual(APIClient().post(f"/api/public/p/{asg.token}/submit", {"answers": ans}, format="json").status_code, 200)
+        service.close_cycle(c1)
+        st = self.api.get(f"/api/health/teams/{t}/stats").json()
+        self.assertEqual(st["history"][-1]["custom"][c1.custom[1]["code"]], 75.0)
+        self.assertNotIn(c1.custom[0]["code"], st["history"][-1]["custom"])  # все пропустили — не раскрываем
+        self.assertIn(c1.custom[1]["code"], st["custom"])
+        # падение → сигнал → план со сроком сегодня → письмо; потом рост → «стало»
+        c1.starts_at -= timedelta(days=14)
+        c1.save()
+        service.tick()
+        c2 = PulseCycle.objects.get(number=2)
+        for asg in c2.assignments.all():
+            APIClient().post(f"/api/public/p/{asg.token}/submit", {"answers": {c: 2 for c in codes_for(c2.block) + [q["code"] for q in c2.custom]}}, format="json")
+        service.close_cycle(c2)
+        sig = Signal.objects.filter(kind="drop_red").first()
+        self.assertIsNotNone(sig)
+        r = self.api.patch(f"/api/health/signals/{sig.pk}", {"action_text": "Разобрать нагрузку", "action_due": timezone.now().date().isoformat()}, format="json")
+        self.assertEqual(r.json()["status"], "action")
+        mail.outbox.clear()
+        service.plan_reminders()
+        self.assertTrue(any("срок плана" in m.subject for m in mail.outbox))
+        mail.outbox.clear()
+        service.plan_reminders()
+        self.assertFalse(mail.outbox)  # один раз
+        c2.starts_at -= timedelta(days=14)
+        c2.save()
+        service.tick()
+        c3 = PulseCycle.objects.get(number=3)
+        for asg in c3.assignments.all():
+            APIClient().post(f"/api/public/p/{asg.token}/submit", {"answers": {c: 5 for c in codes_for(c3.block) + [q["code"] for q in c3.custom]}}, format="json")
+        service.close_cycle(c3)
+        row = next(x for x in self.api.get("/api/health/overview").json()["signals"] if x["id"] == sig.pk)
+        self.assertIsNotNone(row["after"])
+        self.assertGreater(row["after"]["value"], row["value"])

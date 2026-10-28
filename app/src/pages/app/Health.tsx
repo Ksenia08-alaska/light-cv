@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, HeartPulse, LifeBuoy, Lock, Mail, Plus, Send, Upload, Users } from 'lucide-react';
+import { AlertTriangle, HeartPulse, LifeBuoy, Link2, Lock, Mail, Plus, Send, Trash2, Upload, Users } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
-import { fmtDate } from '../../lib/format';
+import { copy, fmtDate } from '../../lib/format';
 import { Alert, Empty, ErrorBox, Field, Loading, Modal, Switch, Tabs, useToast } from '../../components/ui';
 import { Spark, tone } from '../../components/charts';
 
@@ -54,7 +54,12 @@ export default function Health() {
       {tab === 'overview' && <Overview d={d} manage={manage} />}
       {tab === 'people' && <People manage={manage} />}
       {tab === 'help' && <Help />}
-      {tab === 'settings' && manage && <SettingsTab s={d.settings} />}
+      {tab === 'settings' && manage && (
+        <div className="stack">
+          <SettingsTab s={d.settings} />
+          <OwnQuestions />
+        </div>
+      )}
       <p className="tiny muted mt">{t('h.disclaimer', { n: d.settings.min_group })}</p>
     </>
   );
@@ -278,6 +283,14 @@ function Overview({ d, manage }: { d: any; manage: boolean }) {
                 <p className="small" style={{ margin: '8px 0 0' }}>
                   {t(`h.sh.${s.kind}`)}
                 </p>
+                {s.after && (
+                  <p className="small strong" style={{ margin: '6px 0 0' }}>
+                    {t('h.afterPlan', { a: Math.round(s.value), b: Math.round(s.after.value), n: s.after.cycle })}{' '}
+                    <span className={`hdelta ${s.after.value >= s.value ? 'up' : 'down'}`}>
+                      {s.after.value >= s.value ? '▲' : '▼'} {Math.abs(Math.round(s.after.value - s.value))}
+                    </span>
+                  </p>
+                )}
                 {s.action_text && (
                   <p className="small" style={{ margin: '6px 0 0' }}>
                     <b>{t('h.plan')}:</b> {s.action_text}
@@ -351,6 +364,21 @@ function TeamModal({ team, labels, onClose }: { team: any; labels: Record<string
                     ))}
                   </tr>
                 ))}
+                {Object.entries((q.data.custom || {}) as Record<string, string>)
+                  .filter(([code]) => hist.some((h: any) => h.custom && h.custom[code] != null))
+                  .map(([code, text]) => (
+                    <tr key={code}>
+                      <td>
+                        <span className="badge blue" style={{ marginRight: 6 }}>
+                          {t('h.ownQ')}
+                        </span>
+                        {text}
+                      </td>
+                      {hist.map((h: any) => (
+                        <td key={h.cycle}>{!h.suppressed && h.custom && h.custom[code] != null ? <span className={`hcell ${tone(h.custom[code])}`}>{Math.round(h.custom[code])}</span> : <span className="muted">·</span>}</td>
+                      ))}
+                    </tr>
+                  ))}
                 <tr>
                   <td className="muted">{t('h.rateRow')}</td>
                   {hist.map((h: any) => (
@@ -535,7 +563,7 @@ function People({ manage }: { manage: boolean }) {
             <>
               <button className="btn secondary sm" onClick={() => setBulk(true)}>
                 <Upload size={15} />
-                {t('h.bulk')}
+                {t('h.import')}
               </button>
               <button className="btn sm" onClick={() => setAdd(true)}>
                 <Plus size={15} />
@@ -553,7 +581,7 @@ function People({ manage }: { manage: boolean }) {
                 <div className="hemp__who">
                   <b>{e.full_name}</b>
                   <div className="tiny muted">
-                    {e.email}
+                    {e.email || t('h.noEmail')}
                     {e.position && ` · ${e.position}`}
                   </div>
                 </div>
@@ -575,9 +603,19 @@ function People({ manage }: { manage: boolean }) {
                 )}
                 {manage && (
                   <div className="hemp__act">
-                    <button className="icon-btn" title={t('h.resend')} aria-label={t('h.resend')} onClick={() => resend.mutate(e.id)}>
-                      <Mail size={16} />
+                    <button
+                      className="icon-btn"
+                      title={t('h.copyLink')}
+                      aria-label={t('h.copyLink')}
+                      onClick={() => copy(e.link).then(() => toast(t('h.linkCopied'))).catch(() => toast(e.link))}
+                    >
+                      <Link2 size={16} />
                     </button>
+                    {e.email && (
+                      <button className="icon-btn" title={t('h.resend')} aria-label={t('h.resend')} onClick={() => resend.mutate(e.id)}>
+                        <Mail size={16} />
+                      </button>
+                    )}
                     <button className="btn sm ghost" onClick={() => patchEmp.mutate({ id: e.id, body: { is_active: !e.is_active } })}>
                       {e.is_active ? t('h.deactivate') : t('h.activate')}
                     </button>
@@ -589,7 +627,7 @@ function People({ manage }: { manage: boolean }) {
         )}
       </div>
       {add && <AddEmployee teams={teams.data.teams} onClose={() => setAdd(false)} onDone={inv} />}
-      {bulk && <BulkAdd teams={teams.data.teams} onClose={() => setBulk(false)} onDone={inv} />}
+      {bulk && <ImportModal teams={teams.data.teams} onClose={() => setBulk(false)} onDone={inv} />}
     </div>
   );
 }
@@ -658,66 +696,187 @@ export function AddEmployee({ teams, onClose, onDone, initial, hireId }: { teams
   );
 }
 
-function BulkAdd({ teams, onClose, onDone }: { teams: any[]; onClose: () => void; onDone: () => void }) {
+type Row = { full_name: string; email: string; position: string; team: string; hired_at: string; issues?: string[] };
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+function rowIssues(r: Row, all: Row[], existing: Set<string>): string[] {
+  const out: string[] = [];
+  const e = r.email.trim().toLowerCase();
+  if (!r.full_name.trim()) out.push('no_name');
+  if (e && !EMAIL_RE.test(e)) out.push('bad_email');
+  else if (e && all.filter((x) => x.email.trim().toLowerCase() === e).length > 1) out.push('dup_file');
+  else if (e && existing.has(e)) out.push('exists');
+  if (!e) out.push('no_email');
+  return out;
+}
+
+function ImportModal({ teams, onClose, onDone }: { teams: any[]; onClose: () => void; onDone: () => void }) {
   const { t } = useI18n();
   const toast = useToast();
   const [text, setText] = useState('');
-  const [team, setTeam] = useState('');
-  const [res, setRes] = useState<any>(null);
-  const rows = text
-    .split(/\n/)
-    .map((l) => l.split(/[;,\t]/).map((x) => x.trim()))
-    .filter((p) => p[0] && p[1]);
-  const save = useMutation({
-    mutationFn: () => api('health/employees', { method: 'POST', body: { items: rows.map((p) => ({ full_name: p[0], email: p[1], position: p[2] || '', team: team ? Number(team) : null })) } }),
-    onSuccess: (r: any) => {
-      setRes(r);
-      onDone();
-      if (!r.errors.length) {
-        toast(t('h.bulkDone', { n: r.created.length }));
-        onClose();
+  const [file, setFile] = useState<File | null>(null);
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [meta, setMeta] = useState<any>(null);
+  const [existing, setExisting] = useState<Set<string>>(new Set());
+  const [err, setErr] = useState('');
+  const parse = useMutation({
+    mutationFn: () => {
+      if (file) {
+        const fd = new FormData();
+        fd.append('file', file);
+        return api<any>('health/import', { method: 'POST', form: fd });
       }
+      return api<any>('health/import', { method: 'POST', body: { text } });
     },
-    onError: (e: any) => toast(e.message, 'error'),
+    onSuccess: (d) => {
+      setErr('');
+      setMeta(d);
+      setExisting(new Set(d.rows.filter((r: Row) => r.issues?.includes('exists')).map((r: Row) => r.email)));
+      setRows(d.rows.map((r: Row) => ({ ...r, team: r.team || '' })));
+    },
+    onError: (e: any) => setErr(e.message),
   });
+  const list = rows || [];
+  const checked = list.map((r) => ({ ...r, issues: rowIssues(r, list, existing) }));
+  const blocking = (r: Row) => (r.issues || []).some((x) => ['no_name', 'bad_email', 'dup_file', 'exists'].includes(x));
+  const ok = checked.filter((r) => !blocking(r));
+  const known = new Set(teams.map((x: any) => x.name.toLowerCase()));
+  const newTeams = [...new Set(ok.map((r) => r.team.trim()).filter((n) => n && !known.has(n.toLowerCase())))];
+  const save = useMutation({
+    mutationFn: () => api<any>('health/employees', { method: 'POST', body: { items: ok.map((r) => ({ full_name: r.full_name, email: r.email, position: r.position, hired_at: r.hired_at, team_name: r.team })) } }),
+    onSuccess: (r) => {
+      onDone();
+      toast(t('h.bulkDone', { n: r.created.length }));
+      if (!r.errors.length) onClose();
+      else setErr(`${t('h.bulkErr')}: ${r.errors.map((x: any) => x.email || x.row).join(', ')}`);
+    },
+    onError: (e: any) => setErr(e.message),
+  });
+  const set = (i: number, k: keyof Row, v: string) => setRows(list.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const del = (i: number) => setRows(list.filter((_, j) => j !== i));
+  const fieldLabel: Record<string, string> = { full_name: t('auth.fullName'), last_name: t('h.f.last'), first_name: t('h.f.first'), middle_name: t('h.f.middle'), email: 'Email', position: t('h.position'), team: t('h.team'), hired_at: t('h.hired') };
+
   return (
     <Modal
       open
       onClose={onClose}
-      title={t('h.bulk')}
+      width={rows ? 1100 : 640}
+      title={t('h.import')}
       footer={
-        <>
-          <button className="btn secondary" onClick={onClose}>
-            {t('common.close')}
-          </button>
-          <button className="btn" onClick={() => save.mutate()} disabled={!rows.length || save.isPending}>
-            {t('h.bulkAdd', { n: rows.length })}
-          </button>
-        </>
+        rows ? (
+          <>
+            <button className="btn secondary" onClick={() => setRows(null)}>
+              {t('common.back')}
+            </button>
+            <span className="spacer" />
+            <button className="btn" onClick={() => save.mutate()} disabled={!ok.length || save.isPending}>
+              {t('h.bulkAdd', { n: ok.length })}
+            </button>
+          </>
+        ) : (
+          <>
+            <button className="btn secondary" onClick={onClose}>
+              {t('common.cancel')}
+            </button>
+            <button className="btn" onClick={() => parse.mutate()} disabled={(!file && !text.trim()) || parse.isPending}>
+              {parse.isPending ? t('h.parsing') : t('h.parse')}
+            </button>
+          </>
+        )
       }
     >
-      <div className="stack" style={{ gap: 12 }}>
-        <p className="small muted" style={{ margin: 0 }}>
-          {t('h.bulkHelp')}
-        </p>
-        <textarea className="textarea" style={{ minHeight: 160, fontFamily: 'monospace' }} placeholder={'Анна Ковалёва; anna@company.by; Менеджер\nИлья Орлов; ilya@company.by'} value={text} onChange={(e) => setText(e.target.value)} />
-        <Field label={t('h.team')}>
-          <select className="select" value={team} onChange={(e) => setTeam(e.target.value)}>
-            <option value="">—</option>
-            {teams.map((tm: any) => (
-              <option key={tm.id} value={tm.id}>
-                {tm.name}
-              </option>
+      {err && <Alert kind="danger">{err}</Alert>}
+      {!rows ? (
+        <div className="stack" style={{ gap: 14 }}>
+          <p className="small muted" style={{ margin: 0 }}>
+            {t('h.importHelp')}
+          </p>
+          <label className="dropzone" style={{ cursor: 'pointer' }}>
+            <Upload size={26} />
+            <b>{file ? file.name : t('h.pickFile')}</b>
+            <span className="tiny muted">Excel (.xlsx) · CSV</span>
+            <input type="file" accept=".xlsx,.xlsm,.csv,.txt,.xls" hidden onChange={(e) => setFile(e.target.files?.[0] || null)} />
+          </label>
+          <div className="tiny muted" style={{ textAlign: 'center' }}>
+            {t('h.orPaste')}
+          </div>
+          <textarea className="textarea" style={{ minHeight: 110 }} placeholder={'Анна Ковалёва; anna@company.by; Менеджер; Продажи'} value={text} onChange={(e) => { setText(e.target.value); setFile(null); }} />
+          <p className="tiny muted" style={{ margin: 0 }}>
+            {t('h.importPrivacy')}
+          </p>
+        </div>
+      ) : (
+        <div className="stack" style={{ gap: 12 }}>
+          <div className="small">
+            {t('h.recognized')}:{' '}
+            {Object.entries(meta.mapping as Record<string, string>).map(([k, h]) => (
+              <span key={k} className="hchip" style={{ marginRight: 6 }}>
+                {fieldLabel[k] || k} ← «{h}»
+              </span>
             ))}
-          </select>
-        </Field>
-        {res?.errors?.length > 0 && (
-          <Alert kind="warn">
-            {t('h.bulkDone', { n: res.created.length })}. {t('h.bulkErr')}:{' '}
-            {res.errors.map((x: any) => `${x.row}: ${x.email}`).join(', ')}
-          </Alert>
-        )}
-      </div>
+            {meta.ai_used && <span className="badge blue">{t('h.aiHelped')}</span>}
+          </div>
+          {newTeams.length > 0 && <Alert kind="info">{t('h.newTeams', { list: newTeams.join(', ') })}</Alert>}
+          <div className="table-wrap himport">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>{t('auth.fullName')}</th>
+                  <th>Email</th>
+                  <th>{t('h.position')}</th>
+                  <th>{t('h.team')}</th>
+                  <th>{t('h.hired')}</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {checked.map((r, i) => (
+                  <tr key={i} className={blocking(r) ? 'bad' : ''}>
+                    <td>
+                      <input className="input" placeholder={t('auth.fullName')} value={r.full_name} onChange={(e) => set(i, 'full_name', e.target.value)} />
+                    </td>
+                    <td>
+                      <input className="input" placeholder={'Email'} value={r.email} onChange={(e) => set(i, 'email', e.target.value)} />
+                      {(r.issues || []).filter((x) => x !== 'no_name').map((x) => (
+                        <div key={x} className={`tiny ${x === 'no_email' ? 'muted' : 'err'}`}>
+                          {t(`h.iss.${x}`)}
+                        </div>
+                      ))}
+                    </td>
+                    <td>
+                      <input className="input" placeholder={t('h.position')} value={r.position} onChange={(e) => set(i, 'position', e.target.value)} />
+                    </td>
+                    <td>
+                      <input className="input" list="himport-teams" placeholder={t('h.team')} value={r.team} onChange={(e) => set(i, 'team', e.target.value)} />
+                    </td>
+                    <td>
+                      <input className="input" type="date" value={r.hired_at} onChange={(e) => set(i, 'hired_at', e.target.value)} />
+                    </td>
+                    <td>
+                      <button className="icon-btn" aria-label={t('common.delete')} title={t('common.delete')} onClick={() => del(i)}>
+                        <Trash2 size={16} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <datalist id="himport-teams">
+              {teams.map((x: any) => (
+                <option key={x.id} value={x.name} />
+              ))}
+            </datalist>
+          </div>
+          <div className="row">
+            <button className="btn sm secondary" onClick={() => setRows([...list, { full_name: '', email: '', position: '', team: '', hired_at: '' }])}>
+              <Plus size={15} />
+              {t('h.addRow')}
+            </button>
+            <span className="spacer" />
+            <span className="small muted">{t('h.importSummary', { ok: ok.length, bad: checked.length - ok.length })}</span>
+          </div>
+        </div>
+      )}
     </Modal>
   );
 }
@@ -858,6 +1017,69 @@ function SettingsTab({ s }: { s: any }) {
           {t('common.save')}
         </button>
       </div>
+    </div>
+  );
+}
+
+function OwnQuestions() {
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const q = useQuery({ queryKey: ['health-q'], queryFn: () => api<any>('health/questions') });
+  const [text, setText] = useState('');
+  const inv = () => qc.invalidateQueries({ queryKey: ['health-q'] });
+  const add = useMutation({
+    mutationFn: () => api('health/questions', { method: 'POST', body: { text } }),
+    onSuccess: () => {
+      setText('');
+      inv();
+    },
+    onError: (e: any) => toast(e.fieldError?.('text') || e.message, 'error'),
+  });
+  const patch = useMutation({
+    mutationFn: ({ id, body }: { id: number; body: any }) => api(`health/questions/${id}`, { method: body ? 'PATCH' : 'DELETE', body }),
+    onSuccess: inv,
+    onError: (e: any) => toast(e.message, 'error'),
+  });
+  if (!q.data) return null;
+  const active = q.data.items.filter((x: any) => x.active).length;
+  return (
+    <div className="card stack" style={{ maxWidth: 760 }}>
+      <div>
+        <h3 style={{ margin: 0 }}>{t('h.ownTitle')}</h3>
+        <p className="small muted" style={{ margin: '6px 0 0' }}>
+          {t('h.ownHelp', { n: q.data.max })}
+        </p>
+      </div>
+      {q.data.items.map((x: any) => (
+        <div key={x.id} className="hrow">
+          <span style={{ flex: 1, minWidth: 0 }}>{x.text}</span>
+          <Switch checked={x.active} onChange={(on) => patch.mutate({ id: x.id, body: { active: on } })} label="" />
+          <button className="icon-btn" aria-label={t('common.delete')} onClick={() => patch.mutate({ id: x.id, body: null })}>
+            <Trash2 size={16} />
+          </button>
+        </div>
+      ))}
+      {active < q.data.max ? (
+        <form
+          className="row hnewteam"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (text.trim()) add.mutate();
+          }}
+        >
+          <input className="input" style={{ flex: 1, minWidth: 0 }} maxLength={300} placeholder={t('h.ownPh')} value={text} onChange={(e) => setText(e.target.value)} />
+          <button className="btn secondary" disabled={text.trim().length < 8}>
+            <Plus size={16} />
+            {t('common.add')}
+          </button>
+        </form>
+      ) : (
+        <p className="small muted">{t('h.ownMax', { n: q.data.max })}</p>
+      )}
+      <p className="tiny muted" style={{ margin: 0 }}>
+        {t('h.ownNote')}
+      </p>
     </div>
   );
 }

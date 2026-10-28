@@ -1722,3 +1722,26 @@ details.more[open] > summary::before { content: '▾'; }
   .hnewteam { flex-wrap: wrap; }
   .hnewteam > * { flex: 1 1 100% !important; }
 }
+.himport .table td { padding: 6px 6px; vertical-align: top; }
+.himport .input { min-height: 36px; padding: 6px 9px; min-width: 120px; }
+.himport tr.bad .input { border-color: #f3b4b4; }
+.himport .err { color: var(--red); margin-top: 3px; }
+@media (max-width: 700px) {
+  .himport { border: 0; box-shadow: none; overflow: visible; background: none; }
+  .himport table.table, .himport table.table tbody { display: block; width: 100%; min-width: 0; }
+  .himport table.table thead { display: none; }
+  .himport table.table tr {
+    display: grid; gap: 8px; padding: 12px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 14px; background: #fff;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px;
+    grid-template-areas: "name name del" "email email email" "pos team team" "date date date";
+  }
+  .himport table.table tr.bad { border-color: #f3b4b4; }
+  .himport table.table td { display: block; padding: 0; border: 0; min-width: 0; }
+  .himport td:nth-child(1) { grid-area: name; }
+  .himport td:nth-child(2) { grid-area: email; }
+  .himport td:nth-child(3) { grid-area: pos; }
+  .himport td:nth-child(4) { grid-area: team; }
+  .himport td:nth-child(5) { grid-area: date; }
+  .himport td:nth-child(6) { grid-area: del; }
+  .himport .input { min-width: 0; width: 100%; }
+}

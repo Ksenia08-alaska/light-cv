@@ -149,3 +149,12 @@ def help_replied(h):
                title="Есть ответ" if ru else "You have a reply",
                lines=["На вашей странице появился ответ на запрос помощи." if ru else "There is a reply to your help request on your page."],
                button=("Открыть" if ru else "Open", me_link(h.employee)))
+
+
+def plan_due(sig):
+    org, team = sig.organization, sig.team
+    to = hr_emails(org) + ([team.manager.email] if team.manager else [])
+    send_later(f"{org.name}: срок плана действий — команда «{team.name}»", to, title="Пора проверить план",
+               lines=[f"Сегодня срок плана по команде «{team.name}»: {sig.action_text[:300]}",
+                      "Отметьте, что сделано. Изменение показателя будет видно в сигнале после следующего опроса."],
+               button=("Открыть «Пульс команды»", link("/app/health")))

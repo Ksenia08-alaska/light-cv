@@ -71,20 +71,21 @@ def pulse(request, token):
     s = settings_for(c.organization)
     return Response({
         "state": state, "language": lang, "default_language": lang_of(a.employee.language), "org": c.organization.name, "name": a.employee.full_name.split()[0],
-        "cycle": c.number, "closes_at": c.closes_at, "survey": survey(c.block, lang), "privacy": _privacy(c.organization, lang),
+        "cycle": c.number, "closes_at": c.closes_at, "survey": survey(c.block, lang, c.custom), "privacy": _privacy(c.organization, lang),
         "emergency": EMERGENCY[lang], "emergency_note": s.emergency_note, "me": a.employee.token,
         "has_manager": bool(a.employee.team and a.employee.team.manager_id),
     })
 
 
-def _clean_answers(block: str, raw: dict) -> dict:
+def _clean_answers(block: str, raw: dict, custom: list | None = None) -> dict:
     out = {}
-    for code in codes_for(block):
+    custom_codes = [c["code"] for c in (custom or [])]
+    for code in codes_for(block) + custom_codes:
         v = raw.get(code, "__missing__")
         if v == "__missing__":
             raise ValidationError({"answers": [f"Нет ответа на вопрос {code}"]})
         if v is None:
-            if not ITEMS[code][3]:
+            if code in ITEMS and not ITEMS[code][3]:
                 raise ValidationError({"answers": [f"Вопрос {code} нельзя пропустить"]})
             out[code] = None
             continue
@@ -115,7 +116,7 @@ def pulse_submit(request, token):
         raise ValidationError({"detail": "Вы уже прошли этот опрос. Спасибо!", "code": "done"})
     if c.status == "closed" or c.closes_at < timezone.now():
         raise ValidationError({"detail": "Опрос уже закрыт. Следующий придёт на почту.", "code": "closed"})
-    answers = _clean_answers(c.block, request.data.get("answers") or {})
+    answers = _clean_answers(c.block, request.data.get("answers") or {}, c.custom)
     help_ = _help_data(request.data.get("help"))
     try:
         personal = submit(a, answers)

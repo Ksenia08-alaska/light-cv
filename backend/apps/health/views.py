@@ -15,9 +15,13 @@ from apps.accounts.permissions import HasOrg, require
 from apps.audit.service import log as audit
 
 from . import notify
-from .models import Employee, HelpRequest, PulseCycle, Signal, Team
+from rest_framework.decorators import parser_classes
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+
+from . import importer
+from .models import Employee, HelpRequest, PulseCycle, PulseQuestion, Signal, Team
 from .questions import HELP_RECIPIENTS, HELP_TOPICS, HELP_URGENCY, INDEX_ORDER, INDICES, index_labels
-from .service import current_cycle, cycles_data, history, next_start, settings_for, start_cycle
+from .service import MAX_CUSTOM, after_value, current_cycle, cycles_data, history, next_start, settings_for, start_cycle
 
 ALL_TEAMS_ROLES = ("owner", "admin", "psychologist")
 
@@ -110,7 +114,7 @@ def overview(request):
         "teams": [_team_row(t, lang, s.min_group, data) for t in teams],
         "no_team": Employee.objects.filter(organization=org, is_active=True, team__isnull=True).count() if all_teams else 0,
         "employees": Employee.objects.filter(organization=org, is_active=True).count(),
-        "signals": [_signal_row(x) for x in signals],
+        "signals": [_signal_row(x, history(org, x.team_id, data=data)) for x in signals],
         "help_open": _visible_help(request).exclude(status="closed").count(),
         "dicts": _dicts(lang),
     })
@@ -123,7 +127,10 @@ def team_detail_stats(request, pk):
     t = _visible_teams(request).filter(pk=pk).first()
     if not t:
         raise NotFound("Команда не найдена")
-    return Response({"team": {"id": t.pk, "name": t.name}, "history": history(request.org, t.pk, limit=12),
+    custom = {}
+    for c in PulseCycle.objects.filter(organization=request.org).exclude(custom=[]):
+        custom.update({q["code"]: q["text"] for q in c.custom})
+    return Response({"team": {"id": t.pk, "name": t.name}, "history": history(request.org, t.pk, limit=12), "custom": custom,
                      "min_group": settings_for(request.org).min_group, "dicts": _dicts(_lang(request))})
 
 
@@ -229,7 +236,8 @@ def team_detail(request, pk):
 def _employee_row(e: Employee) -> dict:
     return {"id": e.pk, "full_name": e.full_name, "email": e.email, "position": e.position, "team": e.team_id,
             "team_name": e.team.name if e.team_id else "", "hired_at": e.hired_at, "is_active": e.is_active, "language": e.language,
-            "application": e.application_id, "days": (date.today() - e.hired_at).days if e.hired_at else None}
+            "application": e.application_id, "days": (date.today() - e.hired_at).days if e.hired_at else None,
+            "link": notify.me_link(e)}
 
 
 def _team_of(org, team_id):
@@ -254,16 +262,24 @@ def _create_employee(request, d: dict, application=None) -> Employee:
     name, email = str(d.get("full_name") or "").strip()[:200], str(d.get("email") or "").strip().lower()
     if not name:
         raise ValidationError({"full_name": ["Введите имя"]})
-    if "@" not in email:
-        raise ValidationError({"email": ["Нужна рабочая почта — на неё придут ссылки на опрос"]})
+    if email and not importer.EMAIL_RE.match(email):
+        raise ValidationError({"email": ["Проверьте почту"]})
+    raw_team = d.get("team")
+    numeric = isinstance(raw_team, int) or (isinstance(raw_team, str) and raw_team.isdigit())
+    team = _team_of(request.org, raw_team) if numeric else None
+    team_name = str(d.get("team_name") or ("" if numeric else raw_team or "")).strip()[:120]
+    if not team and team_name:  # команда из файла: находим по названию или создаём
+        key = team_name.casefold()  # без учёта регистра и для кириллицы (в SQLite iexact этого не умеет)
+        team = next((t for t in Team.objects.filter(organization=request.org) if t.name.casefold() == key), None) \
+            or Team.objects.create(organization=request.org, name=team_name)
     try:
         with transaction.atomic():
             e = Employee.objects.create(organization=request.org, full_name=name, email=email, position=str(d.get("position") or "")[:200],
-                                        team=_team_of(request.org, d.get("team")), hired_at=_parse_date(d.get("hired_at")) or date.today(),
+                                        team=team, hired_at=_parse_date(d.get("hired_at")) or date.today(),
                                         language="en" if d.get("language") == "en" else "ru", application=application)
     except IntegrityError:
         raise ValidationError({"email": [f"Сотрудник с почтой {email} уже есть"]})
-    if settings_for(request.org).enabled:
+    if settings_for(request.org).enabled and e.email:
         notify.employee_welcome(e)
     audit("health.employee_added", organization=request.org, user=request.user, obj=e, request=request)
     return e
@@ -315,7 +331,9 @@ def employee_detail(request, pk):
     if "language" in d:
         e.language = "en" if d["language"] == "en" else "ru"
     if "email" in d:
-        e.email = str(d["email"]).strip().lower()
+        e.email = str(d["email"] or "").strip().lower()
+        if e.email and not importer.EMAIL_RE.match(e.email):
+            raise ValidationError({"email": ["Проверьте почту"]})
     try:
         e.save()
     except IntegrityError:
@@ -330,6 +348,8 @@ def employee_resend(request, pk):
     e = Employee.objects.filter(organization=request.org, pk=pk).first()
     if not e:
         raise NotFound("Сотрудник не найден")
+    if not e.email:
+        raise ValidationError({"detail": "У сотрудника нет почты — скопируйте ссылку и отправьте её в мессенджере"})
     notify.employee_welcome(e)
     return Response({"ok": True})
 
@@ -395,8 +415,9 @@ def help_detail(request, pk):
 
 # ---------------- сигналы ----------------
 
-def _signal_row(x: Signal) -> dict:
-    return {"id": x.pk, "team": x.team_id, "team_name": x.team.name, "cycle": x.cycle.number, "kind": x.kind, "index": x.index,
+def _signal_row(x: Signal, hist: list | None = None) -> dict:
+    after = after_value(hist, x.index, x.cycle.number) if hist and x.index else None
+    return {"after": {"value": after["indices"][x.index], "cycle": after["cycle"]} if after else None, "id": x.pk, "team": x.team_id, "team_name": x.team.name, "cycle": x.cycle.number, "kind": x.kind, "index": x.index,
             "value": x.value, "delta": x.delta, "status": x.status, "note": x.note, "action_text": x.action_text,
             "action_owner": x.action_owner, "action_due": x.action_due, "created_at": x.created_at}
 
@@ -422,3 +443,70 @@ def signal_detail(request, pk):
     x.save()
     audit("health.signal_reviewed", organization=request.org, user=request.user, obj=x, data={"status": x.status}, request=request)
     return Response(_signal_row(x))
+
+
+# ---------------- импорт из файла ----------------
+
+@api_view(["POST"])
+@permission_classes([HasOrg])
+@parser_classes([MultiPartParser, FormParser, JSONParser])
+def import_preview(request):
+    """Разобрать Excel/CSV или вставленный текст. Ничего не сохраняет — возвращает строки для проверки и правки."""
+    require(request, "manage_org")
+    f = request.FILES.get("file")
+    if f and f.size > 5 * 1024 * 1024:
+        raise ValidationError({"detail": "Файл больше 5 МБ"})
+    try:
+        rows = importer.read_rows(f.name if f else "", f.read() if f else None, None if f else str(request.data.get("text") or ""))
+        existing = set(Employee.objects.filter(organization=request.org).exclude(email="").values_list("email", flat=True))
+        out = importer.build(rows, existing)
+    except importer.ImportError_ as e:
+        raise ValidationError({"detail": str(e)})
+    out["teams"] = list(Team.objects.filter(organization=request.org).values_list("name", flat=True))
+    audit("health.import_preview", organization=request.org, user=request.user, data={"rows": len(out["rows"]), "ai": out["ai_used"]}, request=request)
+    return Response(out)
+
+
+# ---------------- свои вопросы ----------------
+
+def _q_row(q: PulseQuestion) -> dict:
+    return {"id": q.pk, "code": q.code, "text": q.text, "active": q.active}
+
+
+@api_view(["GET", "POST"])
+@permission_classes([HasOrg])
+def questions(request):
+    _need_view(request)
+    qs = PulseQuestion.objects.filter(organization=request.org)
+    if request.method == "POST":
+        require(request, "manage_org")
+        text = str(request.data.get("text") or "").strip()[:300]
+        if len(text) < 8:
+            raise ValidationError({"text": ["Сформулируйте утверждение полностью"]})
+        if qs.filter(active=True).count() >= MAX_CUSTOM:
+            raise ValidationError({"text": [f"Не больше {MAX_CUSTOM} своих вопросов — иначе опрос станет длинным"]})
+        PulseQuestion.objects.create(organization=request.org, text=text)
+    return Response({"items": [_q_row(q) for q in qs], "max": MAX_CUSTOM})
+
+
+@api_view(["PATCH", "DELETE"])
+@permission_classes([HasOrg])
+def question_detail(request, pk):
+    require(request, "manage_org")
+    q = PulseQuestion.objects.filter(organization=request.org, pk=pk).first()
+    if not q:
+        raise NotFound("Вопрос не найден")
+    if request.method == "DELETE":
+        q.delete()
+        return Response(status=204)
+    if "text" in request.data:
+        text = str(request.data["text"] or "").strip()[:300]
+        if len(text) < 8:
+            raise ValidationError({"text": ["Сформулируйте утверждение полностью"]})
+        q.text = text
+    if "active" in request.data:
+        if request.data["active"] and not q.active and PulseQuestion.objects.filter(organization=request.org, active=True).count() >= MAX_CUSTOM:
+            raise ValidationError({"detail": f"Включено уже {MAX_CUSTOM} вопроса"})
+        q.active = bool(request.data["active"])
+    q.save()
+    return Response(_q_row(q))

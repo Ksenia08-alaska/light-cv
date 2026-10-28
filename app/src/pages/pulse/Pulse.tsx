@@ -195,6 +195,7 @@ export default function Pulse() {
     return [
       ...s.core.map((it: any) => ({ kind: 'q' as const, item: it, section: t('p.core') })),
       ...s.block.items.map((it: any) => ({ kind: 'q' as const, item: it, section: s.block.title })),
+      ...(s.custom || []).map((it: any) => ({ kind: 'q' as const, item: it, section: t('p.ownSection') })),
       { kind: 'help' as const },
     ];
   }, [q.data, t]);

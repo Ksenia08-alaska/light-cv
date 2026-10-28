@@ -57,7 +57,7 @@ class Employee(models.Model):
     organization = models.ForeignKey("accounts.Organization", on_delete=models.CASCADE, related_name="employees")
     team = models.ForeignKey(Team, verbose_name="Команда", on_delete=models.SET_NULL, null=True, blank=True, related_name="employees")
     full_name = models.CharField("Имя и фамилия", max_length=200)
-    email = models.EmailField("Email")
+    email = models.EmailField("Email", blank=True)  # без почты — ссылку HR отправляет сам (мессенджер)
     position = models.CharField("Должность", max_length=200, blank=True)
     hired_at = models.DateField("Дата выхода", null=True, blank=True)
     language = models.CharField(max_length=5, default="ru")
@@ -70,7 +70,7 @@ class Employee(models.Model):
         verbose_name = "Сотрудник"
         verbose_name_plural = "Сотрудники"
         ordering = ["full_name"]
-        constraints = [models.UniqueConstraint(fields=["organization", "email"], name="uniq_employee_email")]
+        constraints = [models.UniqueConstraint(fields=["organization", "email"], condition=~models.Q(email=""), name="uniq_employee_email")]
 
     def __str__(self):
         return self.full_name
@@ -92,6 +92,7 @@ class PulseCycle(models.Model):
     closes_at = models.DateTimeField("Окончание")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.OPEN)
     summary_sent = models.BooleanField(default=False)
+    custom = models.JSONField("Свои вопросы компании в этом опросе", default=list, blank=True)  # [{code, text}]
 
     class Meta:
         verbose_name = "Опрос (цикл)"
@@ -186,6 +187,7 @@ class Signal(models.Model):
     action_text = models.TextField(blank=True)
     action_owner = models.CharField(max_length=200, blank=True)
     action_due = models.DateField(null=True, blank=True)
+    due_notified = models.BooleanField(default=False)
     reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     reviewed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -195,3 +197,21 @@ class Signal(models.Model):
         verbose_name_plural = "Сигналы"
         ordering = ["-created_at"]
         constraints = [models.UniqueConstraint(fields=["team", "cycle", "kind", "index"], name="uniq_signal")]
+
+
+class PulseQuestion(models.Model):
+    """Свой вопрос компании (шкала согласия 1–5). Не входит в общий индекс; по команде — только при пороге анонимности."""
+
+    organization = models.ForeignKey("accounts.Organization", on_delete=models.CASCADE, related_name="pulse_questions")
+    text = models.CharField("Вопрос", max_length=300)
+    active = models.BooleanField("Включён", default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Свой вопрос опроса"
+        verbose_name_plural = "Свои вопросы опроса"
+        ordering = ["created_at"]
+
+    @property
+    def code(self) -> str:
+        return f"X{self.pk}"

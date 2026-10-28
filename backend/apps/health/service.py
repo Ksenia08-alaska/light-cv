@@ -11,7 +11,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from . import notify
-from .models import Assignment, Employee, HealthSettings, HelpRequest, PulseCycle, PulseResponse, Signal, Team
+from .models import Assignment, Employee, HealthSettings, HelpRequest, PulseCycle, PulseQuestion, PulseResponse, Signal, Team
 from .questions import HELP_URGENCY, INDICES, block_for
 from .scoring import aggregate, indices
 
@@ -21,6 +21,7 @@ DROP_RED = 15
 WORKLOAD_LOW = 40
 SAFETY_LOW = 45
 REMIND_AFTER_DAYS = (3, 6)
+MAX_CUSTOM = 3
 
 
 def settings_for(org) -> HealthSettings:
@@ -55,8 +56,9 @@ def start_cycle(org, now=None) -> PulseCycle | None:
     if last and last.status == PulseCycle.Status.OPEN:
         return None
     number = (last.number + 1) if last else 1
+    custom = [{"code": q.code, "text": q.text} for q in PulseQuestion.objects.filter(organization=org, active=True)[:MAX_CUSTOM]]
     cycle = PulseCycle.objects.create(organization=org, number=number, block=block_for(number), starts_at=now,
-                                      closes_at=now + timedelta(days=s.window_days))
+                                      closes_at=now + timedelta(days=s.window_days), custom=custom)
     employees = Employee.objects.filter(organization=org, is_active=True)
     for e in employees:
         a = Assignment.objects.create(cycle=cycle, employee=e, team=e.team, invited_at=now)
@@ -87,9 +89,19 @@ def close_cycle(cycle: PulseCycle):
         cycle.save(update_fields=["summary_sent"])
 
 
+def plan_reminders(now=None):
+    """В день срока плана действий — письмо руководителю команды и HR: пора проверить, что сделано."""
+    today = (now or timezone.now()).date()
+    for sig in Signal.objects.filter(status="action", due_notified=False, action_due__lte=today).select_related("team", "team__manager", "organization"):
+        notify.plan_due(sig)
+        sig.due_notified = True
+        sig.save(update_fields=["due_notified"])
+
+
 def tick(now=None):
     """Раз в час: закрыть истёкшие опросы, разослать напоминания, начать новый цикл в срок."""
     now = now or timezone.now()
+    plan_reminders(now)
     for s in HealthSettings.objects.filter(enabled=True).select_related("organization"):
         org = s.organization
         if org.status == "suspended":
@@ -163,6 +175,14 @@ def history(org, team_id: int | None = None, limit: int = 12, data=None) -> list
     s = settings_for(org)
     data = data if data is not None else cycles_data(org, limit)
     return [_team_cycle(c, team_id, s.min_group, rs, asg) for c, rs, asg in data[-limit:]]
+
+
+def after_value(hist: list[dict], key: str, since: int):
+    """Последнее раскрытое значение шкалы в опросах после сигнала — «стало» для плана действий."""
+    for h in reversed(hist):
+        if h["cycle"] > since and h["status"] == "closed" and not h["suppressed"] and key in h["indices"]:
+            return h
+    return None
 
 
 def last_measured(hist: list[dict], key: str, before: int | None = None):
