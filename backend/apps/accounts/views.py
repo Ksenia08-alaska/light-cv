@@ -42,6 +42,12 @@ def tokens_for(user):
     return {"access": str(r.access_token), "refresh": str(r)}
 
 
+def _health_enabled(org) -> bool:
+    from apps.health.models import HealthSettings
+
+    return HealthSettings.objects.filter(organization=org, enabled=True).exists()
+
+
 def org_payload(org: Organization):
     plan = org.effective_plan()
     return {
@@ -60,6 +66,7 @@ def org_payload(org: Organization):
         "ai_enabled": org.ai_enabled,
         "notify_new_applications": org.notify_new_applications,
         "reply_to_email": org.reply_to_email,
+        "health_enabled": _health_enabled(org),
         "plan": {
             "code": plan.code,
             "name": plan.name,

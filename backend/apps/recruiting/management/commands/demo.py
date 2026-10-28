@@ -30,9 +30,15 @@ class Command(BaseCommand):
         parser.add_argument("--password", default="LightDemo2026!")
         parser.add_argument("--candidates", type=int, default=18)
         parser.add_argument("--ai", action="store_true", help="Прогнать ИИ-анализ по кандидатам демо-компании (без писем)")
+        parser.add_argument("--health", action="store_true", help="Добавить «Пульс команды»: команды, сотрудники, история опросов (без писем)")
 
-    def handle(self, *args, ai=False, **opts):
+    def handle(self, *args, ai=False, health=False, **opts):
         self._create(**opts)
+        if health:
+            from apps.health.demo import create as create_health
+
+            for line in create_health(opts["email"]):
+                self.stdout.write(line)
         if ai:
             self._run_ai()
 

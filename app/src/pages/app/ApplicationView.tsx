@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, Download, FileText, HelpCircle, Lightbulb, RefreshCw, Sparkles, Trash2, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, FileText, HelpCircle, Lightbulb, RefreshCw, Sparkles, Trash2, UserCheck, XCircle } from 'lucide-react';
+import { AddEmployee } from './Health';
 import { api, downloadAuthed } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
@@ -66,6 +67,7 @@ export default function ApplicationView() {
         )}
       </div>
 
+      {submitted && <HireBar a={a} onDone={() => q.refetch()} />}
       {!submitted && <Alert kind="warn">{t('cand.inProgress')}</Alert>}
       {submitted && a.ai_status === 'pending' && (
         <div className="mb">
@@ -760,5 +762,45 @@ function DecisionPanel({ a }: { a: any }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** «Нанят → в сотрудники»: кандидат попадает в «Пульс команды» (если он включён). */
+function HireBar({ a, onDone }: { a: any; onDone: () => void }) {
+  const { t } = useI18n();
+  const { me, can } = useAuth();
+  const [open, setOpen] = useState(false);
+  const teams = useQuery({ queryKey: ['health-teams'], queryFn: () => api<any>('health/teams'), enabled: open });
+  if (!me?.organization?.health_enabled || !can('manage_org')) return null;
+  if (a.employee_id)
+    return (
+      <div className="row mb" style={{ gap: 8 }}>
+        <span className="badge green">
+          <UserCheck size={13} />
+          {t('h.isEmployee')}
+        </span>
+        <Link className="small" to="/app/health?tab=people">
+          {t('nav.health')} →
+        </Link>
+      </div>
+    );
+  return (
+    <>
+      <div className="row mb">
+        <button className="btn secondary sm" onClick={() => setOpen(true)}>
+          <UserCheck size={15} />
+          {t('h.hireBtn')}
+        </button>
+      </div>
+      {open && teams.data && (
+        <AddEmployee
+          teams={teams.data.teams}
+          hireId={a.id}
+          initial={{ full_name: a.candidate.full_name, email: a.candidate.email || '', position: a.roles.find((r: any) => r.id === a.recommended_role_id)?.title || '' }}
+          onClose={() => setOpen(false)}
+          onDone={onDone}
+        />
+      )}
+    </>
   );
 }

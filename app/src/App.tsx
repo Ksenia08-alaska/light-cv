@@ -15,6 +15,9 @@ const Team = lazy(() => import('./pages/app/Team'));
 const Settings = lazy(() => import('./pages/app/Settings'));
 const Requests = lazy(() => import('./pages/app/Requests'));
 const CandidateFlow = lazy(() => import('./pages/candidate/CandidateFlow'));
+const Health = lazy(() => import('./pages/app/Health'));
+const Pulse = lazy(() => import('./pages/pulse/Pulse'));
+const PulseMe = lazy(() => import('./pages/pulse/Me'));
 
 function Private({ children }: { children: ReactNode }) {
   const { me, loading } = useAuth();
@@ -44,6 +47,8 @@ export default function App() {
         <Route path="/invite/:token" element={<Invite />} />
         <Route path="/verify/:token" element={<Verify />} />
         <Route path="/c/:token" element={<CandidateFlow />} />
+        <Route path="/p/:token" element={<Pulse />} />
+        <Route path="/me/:token" element={<PulseMe />} />
         <Route path="/app" element={<Private><Layout /></Private>}>
           <Route index element={<Dashboard />} />
           <Route path="campaigns" element={<Campaigns />} />
@@ -54,6 +59,7 @@ export default function App() {
           <Route path="team" element={<Team />} />
           <Route path="settings" element={<Settings />} />
           <Route path="requests" element={<Requests />} />
+          <Route path="health" element={<Health />} />
           <Route path="audit" element={<Navigate to="/app" replace />} />
         </Route>
         <Route path="*" element={<Navigate to="/app" replace />} />

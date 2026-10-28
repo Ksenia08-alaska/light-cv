@@ -28,6 +28,9 @@ def _recipients(to) -> list[str]:
     out, seen = [], set()
     for x in items:
         x = (x or "").strip()
+        # демо- и тестовые адреса (demo@lightcv.local и т. п.) не отправляем — иначе почтовый сервис копит отказы
+        if x.lower().rsplit(".", 1)[-1] in ("local", "invalid", "example", "localhost"):
+            continue
         if x and "@" in x and x.lower() not in seen:
             seen.add(x.lower())
             out.append(x)

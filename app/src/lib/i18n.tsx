@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { HEALTH } from './i18n-health';
 
 export type Lang = 'ru' | 'en';
 
@@ -653,6 +654,8 @@ const Ctx = createContext<{ lang: Lang; setLang: (l: Lang) => void; t: (k: strin
   setLang: () => {},
   t: (k) => k,
 });
+
+Object.assign(D, HEALTH);
 
 function initialLang(): Lang {
   try {

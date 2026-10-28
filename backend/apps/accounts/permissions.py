@@ -19,6 +19,8 @@ CAPS = {
     "view_audit": {R.OWNER, R.ADMIN, R.AUDITOR},
     "data_requests": {R.OWNER, R.ADMIN, R.RECRUITER, R.AUDITOR},
     "delete_candidate_data": {R.OWNER, R.ADMIN},
+    # «Пульс команды»: руководители видят только свои команды, HR (владелец, администратор, психолог) — все
+    "health_view": {R.OWNER, R.ADMIN, R.HIRING_MANAGER, R.PSYCHOLOGIST},
 }
 
 

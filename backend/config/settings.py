@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     "apps.leads",
     "apps.recruiting",
     "apps.ai",
+    "apps.health",
 ]
 
 MIDDLEWARE = [
@@ -185,6 +186,7 @@ CELERY_BEAT_SCHEDULE = {
     "close-due-campaigns": {"task": "apps.recruiting.tasks.close_due_campaigns", "schedule": 600},
     "purge-expired-data": {"task": "apps.recruiting.tasks.purge_expired_data", "schedule": 60 * 60 * 6},
     "check-expiry": {"task": "apps.recruiting.tasks.check_trials", "schedule": 60 * 60},
+    "pulse-tick": {"task": "apps.health.tasks.pulse_tick", "schedule": 60 * 60},
 }
 # Без Redis задачи выполняются в отдельном потоке внутри процесса (удобно для разработки на Windows)
 TASKS_INLINE = not REDIS_URL

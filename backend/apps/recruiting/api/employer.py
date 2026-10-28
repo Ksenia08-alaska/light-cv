@@ -661,6 +661,7 @@ def application_detail(request, pk):
                       "annul_reason": s.annul_reason} for s in a.sessions.all()],
         "data_requests": [{"id": r.pk, "kind": r.kind, "status": r.status, "message": r.message, "at": r.created_at} for r in a.data_requests.all()],
         "can_view_psychometrics": psy,
+        "employee_id": a.employees.values_list("pk", flat=True).first(),
     }
     if psy:
         data["profile"] = a.profile

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ClipboardList, Inbox, LayoutDashboard, LogOut, Menu, Settings, Shield, Users, UsersRound } from 'lucide-react';
+import { ClipboardList, HeartPulse, Inbox, LayoutDashboard, LogOut, Menu, Settings, Shield, Users, UsersRound } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
 import { api, API_URL } from '../lib/api';
@@ -22,6 +22,8 @@ export default function Layout() {
     { to: '/app/campaigns', icon: ClipboardList, label: t('nav.campaigns') },
     { to: '/app/pool', icon: UsersRound, label: t('nav.pool') },
     { to: '/app/team', icon: Users, label: t('nav.team') },
+    // «Пульс команды» видят, когда он включён; владельцу и администратору — всегда, чтобы его можно было включить
+    ...((org?.health_enabled && can('health_view')) || can('manage_org') ? [{ to: '/app/health', icon: HeartPulse, label: t('nav.health') }] : []),
     ...(can('data_requests') ? [{ to: '/app/requests', icon: Inbox, label: t('nav.requests'), count: openReqs }] : []),
     { to: '/app/settings', icon: Settings, label: t('nav.settings') },
   ];

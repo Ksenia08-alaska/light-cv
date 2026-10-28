@@ -17,6 +17,7 @@ export type Org = {
   ai_enabled: boolean;
   notify_new_applications: boolean;
   reply_to_email: string;
+  health_enabled?: boolean;
   plan: { code: string; name: string; is_trial: boolean; max_active_campaigns: number; max_candidates_per_month: number; max_users: number; ai_enabled: boolean };
   usage: { active_campaigns: number; candidates_this_month: number; users: number };
 };

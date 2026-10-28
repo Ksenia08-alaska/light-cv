@@ -203,6 +203,9 @@ def run_inline_maintenance():
         close_old_connections()
         close_due_campaigns()
         check_trials()
+        from apps.health.service import tick
+
+        tick()
     except Exception:
         log.exception("maintenance failed")
 

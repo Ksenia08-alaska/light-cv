@@ -6,6 +6,8 @@ from django.views.static import serve
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from apps.accounts import views as acc
+from apps.health import public as pulse
+from apps.health import views as hv
 from apps.leads.views import create_lead
 from apps.recruiting.api import candidate as cand
 from apps.recruiting.api import employer as emp
@@ -81,6 +83,24 @@ api = [
     path("public/session/report", cand.report),
     path("public/session/request", cand.data_request),
     path("public/leads", create_lead),
+    # «Пульс команды»
+    path("health/overview", hv.overview),
+    path("health/settings", hv.health_settings),
+    path("health/start", hv.start_now),
+    path("health/teams", hv.teams),
+    path("health/teams/<int:pk>", hv.team_detail),
+    path("health/teams/<int:pk>/stats", hv.team_detail_stats),
+    path("health/employees", hv.employees),
+    path("health/employees/<int:pk>", hv.employee_detail),
+    path("health/employees/<int:pk>/resend", hv.employee_resend),
+    path("health/hire/<int:application_id>", hv.hire),
+    path("health/help", hv.help_list),
+    path("health/help/<int:pk>", hv.help_detail),
+    path("health/signals/<int:pk>", hv.signal_detail),
+    path("public/p/<str:token>", pulse.pulse),
+    path("public/p/<str:token>/submit", pulse.pulse_submit),
+    path("public/me/<str:token>", pulse.me),
+    path("public/me/<str:token>/help", pulse.me_help),
 ]
 
 urlpatterns = [path("admin/", admin.site.urls)] + [path(f"api/{p.pattern}", p.callback, name=p.name) for p in api]
