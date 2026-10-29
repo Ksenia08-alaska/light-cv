@@ -127,7 +127,9 @@ export async function api<T = any>(path: string, opts: Opts = {}): Promise<T> {
 
 /** Скачивание файла с авторизацией (резюме кандидата) */
 export async function downloadAuthed(path: string, filename: string) {
-  const res = await fetch(`${API_URL}/api/${path}`, { headers: { Authorization: `Bearer ${tokens.access}` } });
+  const get = () => fetch(`${API_URL}/api/${path}`, { headers: { Authorization: `Bearer ${tokens.access}` } });
+  let res = await get();
+  if (res.status === 401 && (await tryRefresh())) res = await get();
   if (!res.ok) throw new ApiError(res.status, { detail: 'Файл недоступен' });
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);

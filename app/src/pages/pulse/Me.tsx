@@ -76,6 +76,11 @@ export default function Me() {
               {t('p.noOpen')}
             </span>
           )}
+          {d.open_adaptation && (
+            <Link className="btn yellow" to={`/a/${d.open_adaptation}`}>
+              {t('a.takeNow')}
+            </Link>
+          )}
           <button className="btn secondary" onClick={() => setOpen(true)}>
             <LifeBuoy size={16} />
             {t('p.needHelp')}

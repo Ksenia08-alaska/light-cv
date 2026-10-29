@@ -44,7 +44,7 @@ def _answer(rnd, base: float, adj: dict, code: str, cycle_no: int):
 def create(owner_email: str) -> list[str]:
     org = Organization.objects.get(name="Демо-компания")
     if Team.objects.filter(organization=org).exists():
-        return ["«Пульс команды» в демо уже создан"]
+        return ["«Пульс команды» в демо уже создан"] + adaptation_demo(org)
     rnd = random.Random(2026)
     owner = User.objects.get(email=owner_email)
     lead, _ = User.objects.get_or_create(email="lead@lightcv.local", defaults={"full_name": "Руководитель продаж", "email_verified": True})
@@ -97,9 +97,40 @@ def create(owner_email: str) -> list[str]:
     if open_a and open_a.completed_at:
         open_a.completed_at, open_a.personal = None, {}
         open_a.save()
-    return [
+    extra = adaptation_demo(org)
+    return extra + [
         f"«Пульс команды»: 4 команды, {sum(len(v) for v in staff.values())} сотрудников, 6 опросов, сигналов: {Signal.objects.filter(organization=org).count()}"
         + (f" (например, «{sig.team.name}»)" if sig else ""),
         f"Страница сотрудника ({first_sales.full_name}): {link('/me/' + first_sales.token)}",
         f"Его текущий опрос: {link('/p/' + open_a.token)}" if open_a else "",
     ]
+
+
+def adaptation_demo(org) -> list[str]:
+    """Три новичка на разных этапах адаптации (идемпотентно)."""
+    from .adaptation import STAGES, score
+    from .models import AdaptationCheck
+
+    if AdaptationCheck.objects.filter(organization=org).exists():
+        return []
+    now = timezone.now()
+    today = now.date()
+    teams = {t.name: t for t in Team.objects.filter(organization=org)}
+    plan = [("Тимур Гаврилов", "Продажи", "Менеджер по продажам", 12, {7: (4, [], "none", "")}),
+            ("Злата Миронова", "Поддержка клиентов", "Специалист поддержки", 40,
+             {7: (4, [], "none", ""), 30: (3, ["O30_02", "O30_06"], "hr", "Пока тяжело успевать: много новых систем, обучение было коротким.")}),
+            ("Арсений Белый", "Разработка", "Разработчик", 100, {7: (5, [], "none", ""), 30: (4, [], "none", "Больше парного программирования"),
+                                                               90: (4, [], "none", "Сохранить код-ревью, чаще обсуждать roadmap")})]
+    for i, (name, team, pos, ago, stages) in enumerate(plan):
+        e = Employee.objects.create(organization=org, team=teams.get(team), full_name=name, email=f"demo.new{i}@lightcv.local", position=pos,
+                                    hired_at=today - timedelta(days=ago))
+        for day, (base, low, contact, comment) in stages.items():
+            answers = {c: (2 if c in low else base) for c, *_ in STAGES[day][2]}
+            sc, lw = score(day, answers)
+            done = now - timedelta(days=ago - day - 1)
+            AdaptationCheck.objects.create(organization=org, employee=e, day=day, sent_at=done - timedelta(days=1), completed_at=done,
+                                           answers=answers, comment=comment, contact=contact, score=sc, low=lw)
+            if contact != "none":
+                HelpRequest.objects.create(organization=org, team=e.team, employee=e, owner_key=owner_key(e), mode="contact", topic="adaptation",
+                                           recipient=contact, urgency="3days", comment=comment, due_at=done + timedelta(days=3))
+    return ["Адаптация: 3 новичка (12, 40 и 100 дней в компании)"]

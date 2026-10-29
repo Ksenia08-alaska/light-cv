@@ -1,15 +1,15 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, HeartPulse, LifeBuoy, Link2, Lock, Mail, Plus, Send, Trash2, Upload, Users } from 'lucide-react';
-import { api } from '../../lib/api';
+import { AlertTriangle, FileDown, FileSpreadsheet, HeartPulse, MessageCircle, LifeBuoy, Link2, Lock, Mail, Plus, Send, Trash2, Upload, Users } from 'lucide-react';
+import { api, downloadAuthed } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { copy, fmtDate } from '../../lib/format';
 import { Alert, Empty, ErrorBox, Field, Loading, Modal, Switch, Tabs, useToast } from '../../components/ui';
 import { Spark, tone } from '../../components/charts';
 
-type Tab = 'overview' | 'people' | 'help' | 'settings';
+type Tab = 'overview' | 'adaptation' | 'people' | 'help' | 'settings';
 
 function Score({ v, big }: { v?: number | null; big?: boolean }) {
   if (v == null) return <span className="muted">—</span>;
@@ -38,6 +38,7 @@ export default function Health() {
 
   const tabs: { key: Tab; label: string }[] = [
     { key: 'overview', label: t('h.tab.overview') },
+    ...(d.settings.adaptation_enabled ? [{ key: 'adaptation' as Tab, label: t('h.tab.adaptation') }] : []),
     { key: 'people', label: t('h.tab.people') },
     { key: 'help', label: d.help_open ? `${t('h.tab.help')} · ${d.help_open}` : t('h.tab.help') },
     ...(manage ? [{ key: 'settings' as Tab, label: t('h.tab.settings') }] : []),
@@ -49,11 +50,13 @@ export default function Health() {
           <h1>{t('nav.health')}</h1>
           <p style={{ maxWidth: 720 }}>{t('h.lead')}</p>
         </div>
+        <ReportButtons />
       </div>
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
       {tab === 'overview' && <Overview d={d} manage={manage} />}
       {tab === 'people' && <People manage={manage} />}
       {tab === 'help' && <Help />}
+      {tab === 'adaptation' && <Adaptation />}
       {tab === 'settings' && manage && (
         <div className="stack">
           <SettingsTab s={d.settings} />
@@ -699,12 +702,13 @@ export function AddEmployee({ teams, onClose, onDone, initial, hireId }: { teams
 type Row = { full_name: string; email: string; position: string; team: string; hired_at: string; issues?: string[] };
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-function rowIssues(r: Row, all: Row[], existing: Set<string>): string[] {
+function rowIssues(r: Row, idx: number, all: Row[], existing: Set<string>): string[] {
   const out: string[] = [];
   const e = r.email.trim().toLowerCase();
   if (!r.full_name.trim()) out.push('no_name');
   if (e && !EMAIL_RE.test(e)) out.push('bad_email');
-  else if (e && all.filter((x) => x.email.trim().toLowerCase() === e).length > 1) out.push('dup_file');
+  // повтором считается только вторая и следующие строки с той же почтой — первая добавится
+  else if (e && all.findIndex((x) => x.email.trim().toLowerCase() === e) < idx) out.push('dup_file');
   else if (e && existing.has(e)) out.push('exists');
   if (!e) out.push('no_email');
   return out;
@@ -737,7 +741,7 @@ function ImportModal({ teams, onClose, onDone }: { teams: any[]; onClose: () => 
     onError: (e: any) => setErr(e.message),
   });
   const list = rows || [];
-  const checked = list.map((r) => ({ ...r, issues: rowIssues(r, list, existing) }));
+  const checked = list.map((r, i) => ({ ...r, issues: rowIssues(r, i, list, existing) }));
   const blocking = (r: Row) => (r.issues || []).some((x) => ['no_name', 'bad_email', 'dup_file', 'exists'].includes(x));
   const ok = checked.filter((r) => !blocking(r));
   const known = new Set(teams.map((x: any) => x.name.toLowerCase()));
@@ -977,6 +981,7 @@ function SettingsTab({ s }: { s: any }) {
   return (
     <div className="card stack" style={{ maxWidth: 760 }}>
       <Switch checked={v.enabled} onChange={(x) => setV({ ...v, enabled: x })} label={t('h.enabled')} />
+      <Switch checked={v.adaptation_enabled} onChange={(x) => setV({ ...v, adaptation_enabled: x })} label={t('h.adaptOn')} />
       <div className="grid-3">
         <Field label={t('h.period')}>
           <select className="select" value={v.cycle_days} onChange={(e) => setV({ ...v, cycle_days: Number(e.target.value) })}>
@@ -1081,5 +1086,122 @@ function OwnQuestions() {
         {t('h.ownNote')}
       </p>
     </div>
+  );
+}
+
+// ---------------- отчёты ----------------
+
+function ReportButtons() {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const xlsx = async () => {
+    setBusy(true);
+    try {
+      await downloadAuthed('health/report?file=xlsx', `team-pulse-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (e: any) {
+      toast(e.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="row" style={{ gap: 8 }}>
+      <button className="btn secondary sm" onClick={xlsx} disabled={busy} title={t('h.xlsxHint')}>
+        <FileSpreadsheet size={16} />
+        Excel
+      </button>
+      <a className="btn secondary sm" href="/report/health?print=1" target="_blank" rel="noreferrer" title={t('h.pdfHint')}>
+        <FileDown size={16} />
+        PDF
+      </a>
+    </div>
+  );
+}
+
+// ---------------- адаптация ----------------
+
+const STAGE_TONE: Record<string, string> = { done: 'green', sent: 'blue', expired: 'red', planned: '', missed: '' };
+
+function Adaptation() {
+  const { t, lang } = useI18n();
+  const q = useQuery({ queryKey: ['health-adapt'], queryFn: () => api<any>('health/adaptation') });
+  const [open, setOpen] = useState<number | null>(null);
+  if (q.isLoading) return <Loading />;
+  if (q.error) return <ErrorBox error={q.error} />;
+  const items = q.data.items as any[];
+  return (
+    <div className="stack">
+      <Alert kind="warn">{t('h.adaptNote')}</Alert>
+      {!items.length ? (
+        <div className="card">
+          <Empty icon={<Users size={34} />}>{t('h.adaptEmpty')}</Empty>
+        </div>
+      ) : (
+        <div className="card" style={{ padding: 0 }}>
+          {items.map((e) => (
+            <div key={e.id} className="hadapt">
+              <div className="hadapt__who">
+                <b>{e.full_name}</b>
+                <div className="tiny muted">
+                  {[e.position, e.team].filter(Boolean).join(' · ')} · {t('h.adaptDays', { d: e.days })}
+                </div>
+              </div>
+              <div className="hadapt__stages">
+                {e.stages.map((sg: any) => (
+                  <button
+                    key={sg.day}
+                    className={`hstage ${sg.status === 'done' ? `done ${tone(sg.score)}` : STAGE_TONE[sg.status] || ''} ${sg.low ? 'warn' : ''}`}
+                    disabled={sg.status !== 'done'}
+                    onClick={() => setOpen(sg.id)}
+                    title={`${t(`h.ast.${sg.status}`)} · ${fmtDate(sg.due, lang)}`}
+                  >
+                    <span className="hstage__day">{t('h.dayN', { d: sg.day })}</span>
+                    <span className="hstage__val">
+                      {sg.status === 'done' ? Math.round(sg.score ?? 0) : t(`h.ast.${sg.status}`)}
+                      {sg.contact && sg.contact !== 'none' && <MessageCircle size={12} />}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="tiny muted">{t('h.adaptLegend')}</p>
+      {open && <AdaptModal id={open} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+function AdaptModal({ id, onClose }: { id: number; onClose: () => void }) {
+  const { t, lang } = useI18n();
+  const q = useQuery({ queryKey: ['health-adapt', id], queryFn: () => api<any>(`health/adaptation/${id}`) });
+  const scale = [t('a.s1'), t('a.s2'), t('a.s3'), t('a.s4'), t('a.s5')];
+  return (
+    <Modal open onClose={onClose} title={q.data ? `${q.data.employee}: ${t('h.dayN', { d: q.data.day })}` : '…'} width={640}>
+      {!q.data ? (
+        <Loading />
+      ) : (
+        <div className="stack" style={{ gap: 10 }}>
+          <div className="small muted">
+            {fmtDate(q.data.completed_at, lang, true)} · {t('h.adaptScore')}: <b className={`hscore ${tone(q.data.score)}`}>{Math.round(q.data.score ?? 0)}</b>
+          </div>
+          {q.data.items.map((x: any) => (
+            <div key={x.code} className={`hans ${x.low ? 'low' : ''}`}>
+              <span>{x.text}</span>
+              <b>{x.value ? scale[x.value - 1] : t('h.skipped')}</b>
+            </div>
+          ))}
+          {q.data.comment && (
+            <div className="preq">
+              <div className="tiny muted">{q.data.open}</div>
+              <p style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>{q.data.comment}</p>
+            </div>
+          )}
+          {q.data.contact && <Alert kind="info">{t('h.adaptContact', { c: q.data.contact })}</Alert>}
+        </div>
+      )}
+    </Modal>
   );
 }

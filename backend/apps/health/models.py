@@ -27,6 +27,7 @@ class HealthSettings(models.Model):
     window_days = models.PositiveSmallIntegerField("Сколько дней открыт опрос", default=7)
     hr_emails = models.CharField("Почта HR для обращений (через запятую)", max_length=500, blank=True)
     emergency_note = models.TextField("Контакты экстренной помощи компании", blank=True)
+    adaptation_enabled = models.BooleanField("Опросы адаптации новичков (7/30/90/180 дней)", default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -215,3 +216,26 @@ class PulseQuestion(models.Model):
     @property
     def code(self) -> str:
         return f"X{self.pk}"
+
+
+class AdaptationCheck(models.Model):
+    """Опрос адаптации новичка на 7/30/90/180 день. Не анонимный: ответы видят HR и руководитель команды."""
+
+    organization = models.ForeignKey("accounts.Organization", on_delete=models.CASCADE, related_name="adaptation_checks")
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name="adaptation_checks")
+    day = models.PositiveSmallIntegerField("День")
+    token = models.CharField(max_length=64, unique=True, default=_token)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    reminded = models.BooleanField(default=False)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    answers = models.JSONField(default=dict, blank=True)
+    comment = models.TextField(blank=True)
+    contact = models.CharField(max_length=10, blank=True)  # none | manager | hr | trusted
+    score = models.FloatField(null=True, blank=True)
+    low = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        verbose_name = "Опрос адаптации"
+        verbose_name_plural = "Опросы адаптации"
+        ordering = ["employee", "day"]
+        constraints = [models.UniqueConstraint(fields=["employee", "day"], name="uniq_adaptation_day")]

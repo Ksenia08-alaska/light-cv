@@ -158,3 +158,38 @@ def plan_due(sig):
                lines=[f"Сегодня срок плана по команде «{team.name}»: {sig.action_text[:300]}",
                       "Отметьте, что сделано. Изменение показателя будет видно в сигнале после следующего опроса."],
                button=("Открыть «Пульс команды»", link("/app/health")))
+
+
+def adaptation_link(check) -> str:
+    return link(f"/a/{check.token}")
+
+
+def adaptation_invite(check, reminder: bool = False):
+    from .adaptation import STAGES
+
+    e, org = check.employee, check.organization
+    ru = e.language != "en"
+    stage = STAGES[check.day][0 if ru else 1]
+    subj = (f"{org.name}: {'напоминание — ' if reminder else ''}как проходит ваша адаптация? ({stage.lower()})" if ru
+            else f"{org.name}: {'reminder — ' if reminder else ''}how is your onboarding going? ({stage.lower()})")
+    send_later(subj, [e.email], lang="ru" if ru else "en", from_name=_from(org),
+               footer=("Письмо отправлено по просьбе " + org.name + " через Light CV.") if ru else f"Sent on behalf of {org.name} via Light CV.",
+               title=("Короткий опрос об адаптации" if ru else "Short onboarding check-in"),
+               lines=[("6–8 вопросов, 2 минуты. Ответы увидят HR и ваш руководитель — чтобы вовремя помочь, если что-то мешает." if ru
+                       else "6–8 questions, 2 minutes. HR and your manager will see the answers — to help in time if something is in the way.")],
+               button=("Пройти опрос" if ru else "Take the check-in", adaptation_link(check)))
+
+
+def adaptation_done(check):
+    """HR и руководителю — только если есть повод: низкие ответы или просьба о разговоре."""
+    e, org = check.employee, check.organization
+    if not (check.low or check.contact not in ("", "none")):
+        return
+    to = hr_emails(org) + ([e.team.manager.email] if e.team_id and e.team.manager_id else [])
+    lines = [f"{e.full_name} прошёл(а) опрос адаптации ({check.day}-й день)."]
+    if check.low:
+        lines.append(f"Низкие ответы: {len(check.low)} — стоит поговорить.")
+    if check.contact not in ("", "none"):
+        lines.append("Сотрудник просит о разговоре — запрос помощи создан.")
+    send_later(f"{org.name}: адаптация {e.full_name} — нужен разговор", to, title="Адаптация новичка", lines=lines,
+               button=("Открыть «Адаптацию»", link("/app/health?tab=adaptation")))

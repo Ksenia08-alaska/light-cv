@@ -19,7 +19,8 @@ from rest_framework.decorators import parser_classes
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 
 from . import importer
-from .models import Employee, HelpRequest, PulseCycle, PulseQuestion, Signal, Team
+from . import adaptation as adapt_mod
+from .models import AdaptationCheck, Employee, HelpRequest, PulseCycle, PulseQuestion, Signal, Team
 from .questions import HELP_RECIPIENTS, HELP_TOPICS, HELP_URGENCY, INDEX_ORDER, INDICES, index_labels
 from .service import MAX_CUSTOM, after_value, current_cycle, cycles_data, history, next_start, settings_for, start_cycle
 
@@ -78,7 +79,7 @@ def _cycle_row(c: PulseCycle | None) -> dict | None:
 
 
 def _settings_row(s) -> dict:
-    return {"enabled": s.enabled, "min_group": s.min_group, "cycle_days": s.cycle_days, "window_days": s.window_days,
+    return {"enabled": s.enabled, "adaptation_enabled": s.adaptation_enabled, "min_group": s.min_group, "cycle_days": s.cycle_days, "window_days": s.window_days,
             "hr_emails": s.hr_emails, "emergency_note": s.emergency_note}
 
 
@@ -145,6 +146,8 @@ def health_settings(request):
         d = request.data
         if "enabled" in d:
             s.enabled = bool(d["enabled"])
+        if "adaptation_enabled" in d:
+            s.adaptation_enabled = bool(d["adaptation_enabled"])
         if "min_group" in d:
             v = int(d["min_group"])
             if not 5 <= v <= 50:
@@ -510,3 +513,84 @@ def question_detail(request, pk):
         q.active = bool(request.data["active"])
     q.save()
     return Response(_q_row(q))
+
+
+# ---------------- адаптация ----------------
+
+def _visible_employees(request):
+    qs = Employee.objects.filter(organization=request.org).select_related("team")
+    if request.membership.role not in ALL_TEAMS_ROLES:
+        qs = qs.filter(team__manager=request.user)
+    return qs
+
+
+def adaptation_rows(request) -> list[dict]:
+    from datetime import date as _d, timedelta as _td
+
+    today = _d.today()
+    emps = _visible_employees(request).filter(is_active=True, hired_at__isnull=False, hired_at__gte=today - _td(days=max(adapt_mod.DAYS) + 30))
+    checks = {}
+    for c in AdaptationCheck.objects.filter(employee__in=emps):
+        checks.setdefault(c.employee_id, {})[c.day] = c
+    out = []
+    for e in emps.order_by("-hired_at"):
+        stages = []
+        for day in adapt_mod.DAYS:
+            c = checks.get(e.pk, {}).get(day)
+            due = adapt_mod.due_date(e, day)
+            stages.append({"day": day, "due": due, "id": c.pk if c else None,
+                           "status": adapt_mod.status(c) if c else ("planned" if due > today else "missed"),
+                           "score": c.score if c else None, "low": len(c.low) if c else 0, "contact": c.contact if c else ""})
+        # сотрудники, вышедшие до включения адаптации, без единого опроса — не показываем, чтобы не было пустых строк
+        if not checks.get(e.pk) and (today - e.hired_at).days > 21:
+            continue
+        out.append({"id": e.pk, "full_name": e.full_name, "team": e.team.name if e.team_id else "", "position": e.position,
+                    "hired_at": e.hired_at, "days": (today - e.hired_at).days, "stages": stages})
+    return out
+
+
+@api_view(["GET"])
+@permission_classes([HasOrg])
+def adaptation_list(request):
+    _need_view(request)
+    return Response({"enabled": settings_for(request.org).adaptation_enabled, "items": adaptation_rows(request)})
+
+
+@api_view(["GET"])
+@permission_classes([HasOrg])
+def adaptation_detail(request, pk):
+    _need_view(request)
+    c = AdaptationCheck.objects.filter(organization=request.org, pk=pk, employee__in=_visible_employees(request)).select_related("employee").first()
+    if not c:
+        raise NotFound("Опрос не найден")
+    lang = _lang(request)
+    texts = adapt_mod.item_texts(c.day, lang)
+    audit("health.adaptation_viewed", organization=request.org, user=request.user, obj=c, request=request)
+    return Response({"id": c.pk, "day": c.day, "employee": c.employee.full_name, "completed_at": c.completed_at, "score": c.score,
+                     "items": [{"code": k, "text": texts[k], "value": c.answers.get(k), "low": k in c.low} for k in texts],
+                     "open": adapt_mod.form(c.day, lang)["open"], "comment": c.comment,
+                     "contact": adapt_mod.CONTACT.get(c.contact, {}).get(lang, "") if c.contact else ""})
+
+
+# ---------------- отчёт ----------------
+
+@api_view(["GET"])
+@permission_classes([HasOrg])
+def report(request):
+    """?file=xlsx — файл Excel (не format: это имя занято DRF); без параметра — данные для печатной (PDF) версии."""
+    _need_view(request)
+    from django.http import HttpResponse
+
+    from . import report as rep_mod
+
+    cycles = max(2, min(26, int(request.GET.get("cycles") or 6)))
+    rep = rep_mod.build(request.org, list(_visible_teams(request)), cycles=cycles, help_qs=_visible_help(request),
+                        adaptation=adaptation_rows(request) if settings_for(request.org).adaptation_enabled else [],
+                        lang="ru" if request.GET.get("file") == "xlsx" else _lang(request))
+    audit("health.report", organization=request.org, user=request.user, data={"format": request.GET.get("file") or "pdf", "cycles": cycles},
+          request=request)
+    if request.GET.get("file") == "xlsx":
+        resp = HttpResponse(rep_mod.xlsx(rep), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        resp["Content-Disposition"] = f'attachment; filename="team-pulse-{timezone.now():%Y-%m-%d}.xlsx"'
+        return resp
+    return Response(rep)

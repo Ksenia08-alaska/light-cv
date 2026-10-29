@@ -300,3 +300,75 @@ class HealthExtrasTest(HealthTest):
         row = next(x for x in self.api.get("/api/health/overview").json()["signals"] if x["id"] == sig.pk)
         self.assertIsNotNone(row["after"])
         self.assertGreater(row["after"]["value"], row["value"])
+
+
+@override_settings(TASKS_SYNC=True, REST_FRAMEWORK=NO_THROTTLE, REQUIRE_EMAIL_VERIFICATION=False, OPENROUTER_API_KEY="")
+class AdaptationReportTest(HealthTest):
+    test_full_cycle_anonymity_and_signals = test_help_routing_and_visibility = test_reminders_close_and_hire = test_hire_from_candidate = None
+
+    def test_adaptation_flow(self):
+        from apps.health.adaptation import STAGES
+        from apps.health.models import AdaptationCheck
+
+        self.enable()
+        t = self.team("Продажи", manager=self.boss.pk)
+        today = timezone.now().date()
+        r = self.api.post("/api/health/employees", {"items": [
+            {"full_name": "Новичок Неделя", "email": "n7@acme.test", "team": t, "hired_at": (today - timedelta(days=8)).isoformat()},
+            {"full_name": "Старожил", "email": "old@acme.test", "team": t, "hired_at": (today - timedelta(days=900)).isoformat()},
+        ]}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        mail.outbox.clear()
+        service.tick()
+        self.assertEqual(AdaptationCheck.objects.count(), 1)  # старожилу не шлём
+        c = AdaptationCheck.objects.get()
+        self.assertEqual(c.day, 7)
+        self.assertTrue(any("адаптация" in m.subject for m in mail.outbox if "n7@acme.test" in m.to))
+        service.tick()
+        self.assertEqual(AdaptationCheck.objects.count(), 1)  # не дублируем
+        info = APIClient().get(f"/api/public/a/{c.token}").json()
+        self.assertEqual(info["state"], "sent")
+        self.assertIn("не анонимный", info["note"])
+        codes = [x[0] for x in STAGES[7][2]]
+        answers = {k: 4 for k in codes}
+        answers["O07_03"] = 1  # нет доступов
+        mail.outbox.clear()
+        r = APIClient().post(f"/api/public/a/{c.token}/submit", {"answers": answers, "contact": "manager", "comment": "Нет доступа к CRM"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        c.refresh_from_db()
+        self.assertEqual(c.low, ["O07_03"])
+        self.assertEqual(HelpRequest.objects.get().topic, "adaptation")
+        self.assertTrue(any("нужен разговор" in m.subject for m in mail.outbox))
+        # руководитель видит своего новичка и ответы
+        rows = self.lead_api.get("/api/health/adaptation").json()["items"]
+        self.assertEqual([x["full_name"] for x in rows], ["Новичок Неделя"])
+        st = rows[0]["stages"][0]
+        self.assertEqual((st["status"], st["low"]), ("done", 1))
+        d = self.lead_api.get(f"/api/health/adaptation/{st['id']}").json()
+        self.assertEqual(d["comment"], "Нет доступа к CRM")
+        self.assertTrue(next(x for x in d["items"] if x["code"] == "O07_03")["low"])
+        self.assertEqual(APIClient().post(f"/api/public/a/{c.token}/submit", {"answers": answers}, format="json").status_code, 400)
+
+    def test_report(self):
+        self.enable()
+        t = self.team("Продажи", manager=self.boss.pk)
+        self.team("Склад")
+        self.staff(t, 7, "s")
+        self.api.post("/api/health/start")
+        cycle = PulseCycle.objects.get()
+        for a in cycle.assignments.all():
+            APIClient().post(f"/api/public/p/{a.token}/submit", {"answers": {c: 4 for c in codes_for(cycle.block)}}, format="json")
+        service.close_cycle(cycle)
+        r = self.api.get("/api/health/report?file=xlsx")
+        self.assertEqual(r.status_code, 200)
+        import io
+        from openpyxl import load_workbook
+
+        wb = load_workbook(io.BytesIO(r.content))
+        self.assertIn("Динамика", wb.sheetnames)
+        teams = [row[0] for row in wb["Команды"].iter_rows(min_row=2, values_only=True)]
+        self.assertEqual(sorted(teams), ["Продажи", "Склад"])
+        self.assertNotIn("s1@acme.test", str([list(ws.values) for ws in wb]))  # ни почт, ни имён в отчёте по пульсу
+        lead = self.lead_api.get("/api/health/report").json()
+        self.assertEqual([x["name"] for x in lead["teams"]], ["Продажи"])  # руководитель — только своя команда
+        self.assertIsNone(lead["org_trend"])

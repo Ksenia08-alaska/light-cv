@@ -16,6 +16,8 @@ const Settings = lazy(() => import('./pages/app/Settings'));
 const Requests = lazy(() => import('./pages/app/Requests'));
 const CandidateFlow = lazy(() => import('./pages/candidate/CandidateFlow'));
 const Health = lazy(() => import('./pages/app/Health'));
+const HealthReport = lazy(() => import('./pages/app/HealthReport'));
+const Adapt = lazy(() => import('./pages/pulse/Adapt'));
 const Pulse = lazy(() => import('./pages/pulse/Pulse'));
 const PulseMe = lazy(() => import('./pages/pulse/Me'));
 
@@ -49,6 +51,8 @@ export default function App() {
         <Route path="/c/:token" element={<CandidateFlow />} />
         <Route path="/p/:token" element={<Pulse />} />
         <Route path="/me/:token" element={<PulseMe />} />
+        <Route path="/a/:token" element={<Adapt />} />
+        <Route path="/report/health" element={<Private><HealthReport /></Private>} />
         <Route path="/app" element={<Private><Layout /></Private>}>
           <Route index element={<Dashboard />} />
           <Route path="campaigns" element={<Campaigns />} />

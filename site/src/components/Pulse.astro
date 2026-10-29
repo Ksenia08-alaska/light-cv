@@ -1,0 +1,348 @@
+---
+import { t, type Lang } from '../i18n';
+import { APP_URL } from '../config';
+interface Props {
+  lang: Lang;
+}
+const d = t(Astro.props.lang).pulse;
+const icons = [
+  '<path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/>',
+  '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/>',
+  '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  '<path d="M12 21c4-3 7-6.5 7-11a7 7 0 0 0-14 0c0 4.5 3 8 7 11z"/><path d="M12 13a3 3 0 1 0 0-6"/>',
+];
+---
+
+<section class="section pulse" id="pulse">
+  <div class="pulse__glow" aria-hidden="true"></div>
+  <div class="container pulse__grid">
+    <div class="pulse__text">
+      <span class="kicker" data-reveal>{d.kicker}</span>
+      <h2 class="h2" data-reveal>{d.title}</h2>
+      <p class="pulse__lead" data-reveal>{d.lead}</p>
+      <ul class="pulse__points">
+        {
+          d.points.map((p, i) => (
+            <li data-reveal>
+              <span class="pulse__icon">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" set:html={icons[i]} />
+              </span>
+              <span>
+                <b>{p.title}</b>
+                {p.text}
+              </span>
+            </li>
+          ))
+        }
+      </ul>
+      <p class="pulse__note" data-reveal>
+        {d.note}{' '}
+        <a href={`${APP_URL}/signup`}>→</a>
+      </p>
+    </div>
+
+    <div class="pulse__visual" data-reveal aria-hidden="true">
+      <div class="pcard-team">
+        <div class="pcard-team__head">
+          <div>
+            <b>{d.mock.team}</b>
+            <span>{d.mock.people}</span>
+          </div>
+          <span class="pchip pchip--red">{d.mock.signalLabel}</span>
+        </div>
+        <span class="pcard-team__label">{d.mock.index}</span>
+        <div class="pcard-team__row">
+          <span class="pcard-team__score">51 <i>▼ 7</i></span>
+          <svg class="pcard-team__spark" viewBox="0 0 160 48" fill="none">
+            <line x1="0" x2="160" y1="30" y2="30" stroke="rgba(255,255,255,.15)" stroke-dasharray="3 4" />
+            <path d="M4 12 L36 14 L68 16 L100 24 L132 36 L156 38" stroke="#0EA5F0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="156" cy="38" r="4.5" fill="#F7C948" stroke="#0A1938" stroke-width="2" />
+          </svg>
+        </div>
+        <div class="pcard-team__chips">
+          <span class="pchip pchip--amber">{d.mock.signal}</span>
+        </div>
+      </div>
+      <div class="pphone">
+        <div class="pphone__top">
+          <span>{d.mock.survey}</span>
+          <i><b></b></i>
+        </div>
+        <p class="pphone__q">{d.mock.question}</p>
+        {
+          d.mock.options.map((o, i) => (
+            <span class={`pphone__opt ${i === 2 ? 'is-on' : ''}`}>
+              <i />
+              {o}
+            </span>
+          ))
+        }
+        <span class="pphone__anon">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+          {d.mock.anon}
+        </span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .pulse {
+    overflow: hidden;
+    color: #fff;
+    background: var(--navy-900);
+  }
+  .pulse__glow {
+    position: absolute;
+    right: -10%;
+    top: 10%;
+    width: 60vw;
+    height: 60vw;
+    max-width: 820px;
+    max-height: 820px;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(14, 165, 240, 0.2), transparent);
+    pointer-events: none;
+  }
+  .pulse__grid {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: clamp(40px, 6vw, 96px);
+    align-items: center;
+  }
+  .pulse__lead {
+    margin: 1.2rem 0 0;
+    max-width: 36rem;
+    font-size: 1.08rem;
+    line-height: 1.6;
+    color: rgba(255, 255, 255, 0.72);
+  }
+  .pulse__points {
+    list-style: none;
+    margin: 2.2rem 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px 28px;
+  }
+  .pulse__points li {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    font-size: 0.95rem;
+    line-height: 1.5;
+    color: rgba(255, 255, 255, 0.66);
+  }
+  .pulse__points b {
+    display: block;
+    margin-bottom: 3px;
+    font-size: 1rem;
+    color: #fff;
+  }
+  .pulse__icon {
+    flex-shrink: 0;
+    width: 42px;
+    height: 42px;
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    color: var(--yellow-400);
+    background: rgba(247, 201, 72, 0.12);
+  }
+  .pulse__note {
+    margin: 2rem 0 0;
+    padding-top: 1.2rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    font-size: 0.95rem;
+    color: rgba(255, 255, 255, 0.7);
+  }
+  .pulse__note a {
+    color: var(--yellow-400);
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  /* визуал: карточка команды + телефон с вопросом */
+  .pulse__visual {
+    position: relative;
+    display: grid;
+    max-width: 520px;
+    width: 100%;
+    justify-self: end;
+  }
+  .pcard-team {
+    width: 88%;
+    padding: 22px;
+    border-radius: 24px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(8px);
+  }
+  .pcard-team__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .pcard-team__head b {
+    display: block;
+    font-size: 1.1rem;
+  }
+  .pcard-team__head span {
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.55);
+  }
+  .pcard-team__label {
+    display: block;
+    margin-top: 18px;
+    font-size: 0.78rem;
+    color: rgba(255, 255, 255, 0.55);
+  }
+  .pcard-team__row {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .pcard-team__score {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 3rem;
+    line-height: 1;
+    color: var(--yellow-400);
+  }
+  .pcard-team__score i {
+    font-style: normal;
+    font-size: 0.95rem;
+    color: #ff7a7a;
+  }
+  .pcard-team__spark {
+    width: 150px;
+    height: 46px;
+  }
+  .pcard-team__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .pchip {
+    display: inline-flex;
+    padding: 5px 11px;
+    border-radius: 99px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.82);
+    background: rgba(255, 255, 255, 0.1);
+    white-space: nowrap;
+  }
+  .pchip--red {
+    color: #ffb4b4;
+    background: rgba(239, 68, 68, 0.18);
+  }
+  .pchip--amber {
+    color: #ffd98a;
+    background: rgba(247, 201, 72, 0.16);
+  }
+  .pphone {
+    position: relative;
+    justify-self: end;
+    margin-top: -46px;
+    width: min(300px, 78%);
+    padding: 20px 18px 18px;
+    border-radius: 30px;
+    background: #fff;
+    color: var(--ink);
+    box-shadow: 0 30px 70px -20px rgba(0, 0, 0, 0.6);
+    display: grid;
+    gap: 9px;
+  }
+  .pphone__top {
+    display: grid;
+    gap: 8px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--ink-soft);
+  }
+  .pphone__top i {
+    height: 4px;
+    border-radius: 99px;
+    background: var(--paper-2);
+    overflow: hidden;
+  }
+  .pphone__top b {
+    display: block;
+    width: 64%;
+    height: 100%;
+    background: linear-gradient(90deg, var(--blue-500), var(--yellow-400));
+  }
+  .pphone__q {
+    margin: 4px 0 6px;
+    font-weight: 700;
+    font-size: 1rem;
+    line-height: 1.35;
+  }
+  .pphone__opt {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    border: 2px solid var(--line-light);
+    font-size: 0.86rem;
+    font-weight: 600;
+  }
+  .pphone__opt i {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid #c3cde0;
+    flex-shrink: 0;
+  }
+  .pphone__opt.is-on {
+    border-color: var(--blue-500);
+    background: #ecf8fe;
+  }
+  .pphone__opt.is-on i {
+    border-color: var(--blue-500);
+    background: var(--blue-500);
+    box-shadow: inset 0 0 0 3px #fff;
+  }
+  .pphone__anon {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    font-size: 0.74rem;
+    color: var(--ink-soft);
+  }
+
+  .pulse .h2 {
+    font-size: clamp(2rem, 3.4vw, 3.3rem);
+  }
+  @media (max-width: 960px) {
+    .pulse__grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .pulse__visual {
+      justify-self: start;
+    }
+  }
+  @media (max-width: 560px) {
+    .pulse__points {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 18px;
+    }
+    .pcard-team {
+      width: 100%;
+    }
+    .pphone {
+      width: 86%;
+      margin-top: -40px;
+    }
+    .pcard-team__score {
+      font-size: 2.5rem;
+    }
+  }
+</style>

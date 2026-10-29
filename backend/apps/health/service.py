@@ -106,6 +106,10 @@ def tick(now=None):
         org = s.organization
         if org.status == "suspended":
             continue
+        if s.adaptation_enabled:
+            from . import adaptation
+
+            adaptation.tick(org, now)
         cycle = current_cycle(org)
         if cycle and cycle.status == PulseCycle.Status.OPEN:
             if now >= cycle.closes_at:

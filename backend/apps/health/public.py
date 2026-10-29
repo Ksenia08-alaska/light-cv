@@ -9,7 +9,8 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 
-from .models import Assignment, Employee, HelpRequest
+from . import adaptation as adapt_mod
+from .models import AdaptationCheck, Assignment, Employee, HelpRequest
 from .questions import HELP_RECIPIENTS, HELP_TOPICS, INDICES, ITEMS, codes_for, index_labels, lang_of, survey
 from .service import create_help, owner_key, settings_for, submit
 
@@ -141,6 +142,7 @@ def me(request, token):
         "language": lang, "default_language": lang_of(e.language), "org": e.organization.name, "name": e.full_name, "team": e.team.name if e.team_id else "",
         "position": e.position, "hired_at": e.hired_at, "enabled": s.enabled,
         "open_survey": open_a.token if open_a else None, "open_closes_at": open_a.cycle.closes_at if open_a else None,
+        "open_adaptation": next((c.token for c in e.adaptation_checks.filter(completed_at__isnull=True) if adapt_mod.status(c) == "sent"), None),
         "history": [{"cycle": a.cycle.number, "date": a.cycle.starts_at.date().isoformat(), "indices": a.personal} for a in asg if a.completed_at],
         "labels": {k: v[lang] for k, v in INDICES.items() if v["scope"] == "personal"},
         "help": [{"id": h.pk, "topic": HELP_TOPICS.get(h.topic, {}).get(lang, h.topic), "mode": h.mode, "status": h.status,
@@ -159,3 +161,67 @@ def me_help(request, token):
         raise ValidationError({"need": ["Выберите: анонимно или со связью"]})
     h = create_help(e.organization, employee=e, data=data, anonymous=data["need"] == "anonymous")
     return Response({"ok": True, "id": h.pk}, status=201)
+
+
+ADAPT_NOTE = {
+    "ru": "Этот опрос не анонимный: ответы увидят HR и ваш руководитель. Он нужен, чтобы вовремя помочь вам освоиться — "
+          "не для оценки вашей работы.",
+    "en": "This check-in is not anonymous: HR and your manager will see the answers. It exists to help you settle in — "
+          "not to assess your work.",
+}
+
+
+def _check(token) -> AdaptationCheck:
+    c = AdaptationCheck.objects.select_related("employee", "employee__team", "organization").filter(token=token).first()
+    if not c or not c.employee.is_active:
+        raise NotFound("Ссылка недействительна")
+    return c
+
+
+@api_view(["GET"])
+@_public
+def adapt(request, token):
+    c = _check(token)
+    e = c.employee
+    lang = lang_of(request.GET.get("lang") or e.language)
+    st = adapt_mod.status(c)
+    return Response({"state": st, "language": lang, "default_language": lang_of(e.language), "org": c.organization.name,
+                     "name": e.full_name.split()[0], "form": adapt_mod.form(c.day, lang), "note": ADAPT_NOTE[lang], "me": e.token,
+                     "has_manager": bool(e.team and e.team.manager_id)})
+
+
+@api_view(["POST"])
+@_public
+def adapt_submit(request, token):
+    c = _check(token)
+    st = adapt_mod.status(c)
+    if st == "done":
+        raise ValidationError({"detail": "Вы уже прошли этот опрос. Спасибо!", "code": "done"})
+    if st == "expired":
+        raise ValidationError({"detail": "Срок опроса прошёл.", "code": "closed"})
+    raw = request.data.get("answers") or {}
+    answers = {}
+    for code, _ru, _en, sk in adapt_mod.STAGES[c.day][2]:
+        v = raw.get(code, "__missing__")
+        if v is None and sk:
+            answers[code] = None
+            continue
+        try:
+            v = int(v)
+        except (TypeError, ValueError):
+            raise ValidationError({"answers": [f"Нет ответа на вопрос {code}"]})
+        if not 1 <= v <= 5:
+            raise ValidationError({"answers": [f"Неверный ответ на {code}"]})
+        answers[code] = v
+    contact = request.data.get("contact") if request.data.get("contact") in adapt_mod.CONTACT else "none"
+    c.answers, c.comment, c.contact = answers, str(request.data.get("comment") or "")[:1500], contact
+    c.score, c.low = adapt_mod.score(c.day, answers)
+    c.completed_at = timezone.now()
+    c.save()
+    if contact != "none":
+        create_help(c.organization, employee=c.employee, data={"topic": "adaptation", "recipient": contact, "urgency": "3days",
+                                                               "comment": c.comment}, anonymous=False)
+    from .notify import adaptation_done
+
+    adaptation_done(c)
+    return Response({"ok": True, "me": c.employee.token})

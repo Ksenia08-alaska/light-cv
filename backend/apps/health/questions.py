@@ -112,6 +112,7 @@ HELP_TOPICS = {
     "learning": {"ru": "Обучение", "en": "Learning"},
     "personal": {"ru": "Личная ситуация", "en": "Personal situation"},
     "safety": {"ru": "Угроза, насилие или опасность", "en": "Threat, violence or danger"},
+    "adaptation": {"ru": "Адаптация новичка", "en": "Onboarding"},
     "other": {"ru": "Другое", "en": "Other"},
 }
 HELP_RECIPIENTS = {
@@ -149,7 +150,7 @@ def survey(block: str, lang: str, custom: list | None = None) -> dict:
         "block": {"code": block, "title": BLOCKS[block][L], "items": [item(c) for c in BLOCKS[block]["items"]]},
         "custom": [{"code": c["code"], "text": c["text"], "skip": "skip", "skip_label": SKIP["skip"][L]} for c in (custom or [])],
         "help": {
-            "topics": [{"value": k, "label": v[L]} for k, v in HELP_TOPICS.items()],
+            "topics": [{"value": k, "label": v[L]} for k, v in HELP_TOPICS.items() if k != "adaptation"],
             "recipients": [{"value": k, "label": v[L]} for k, v in HELP_RECIPIENTS.items()],
             "urgency": [{"value": k, "label": v[L]} for k, v in HELP_URGENCY.items()],
         },
