@@ -181,15 +181,20 @@ const icons = [
   }
   .pcard-team__head {
     display: flex;
+    flex-wrap: wrap-reverse;
     justify-content: space-between;
     align-items: flex-start;
     gap: 10px;
+  }
+  .pcard-team__head > div {
+    min-width: 0;
   }
   .pcard-team__head b {
     display: block;
     font-size: 1.1rem;
   }
   .pcard-team__head span {
+    white-space: nowrap;
     font-size: 0.8rem;
     color: rgba(255, 255, 255, 0.55);
   }
@@ -337,9 +342,14 @@ const icons = [
     .pcard-team {
       width: 100%;
     }
+    /* на телефоне без наложения: карточка команды, под ней экран опроса — ничего не перекрывается */
     .pphone {
-      width: 86%;
-      margin-top: -40px;
+      width: 100%;
+      margin-top: 14px;
+      justify-self: stretch;
+    }
+    .pulse__visual {
+      max-width: none;
     }
     .pcard-team__score {
       font-size: 2.5rem;

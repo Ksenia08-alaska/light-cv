@@ -519,11 +519,27 @@ function modesScroll() {
 function reveals() {
   const els = $$('[data-reveal]');
   if (reduce) return gsap.set(els, { opacity: 1, y: 0 });
-  ScrollTrigger.batch(els, {
-    start: 'top 88%',
-    once: true,
-    onEnter: (batch) => gsap.to(batch, { opacity: 1, y: 0, duration: 1, stagger: 0.09, ease: 'power3.out' }),
-  });
+  // IntersectionObserver вместо ScrollTrigger: не зависит от заранее посчитанных позиций,
+  // поэтому блоки не «застревают» невидимыми, если высота страницы изменилась после загрузки (шрифты, картинки, телефоны)
+  let queue: Element[] = [];
+  let timer = 0;
+  const flush = () => {
+    gsap.to(queue, { opacity: 1, y: 0, duration: 1, stagger: 0.09, ease: 'power3.out' });
+    queue = [];
+    timer = 0;
+  };
+  const io = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((e) => {
+        if (!e.isIntersecting && e.boundingClientRect.top > 0) return;
+        io.unobserve(e.target);
+        queue.push(e.target);
+      });
+      if (queue.length && !timer) timer = window.setTimeout(flush, 30);
+    },
+    { rootMargin: '0px 0px -12% 0px' },
+  );
+  els.forEach((el) => io.observe(el));
 }
 
 /* ---------------- Подсветка карточек за курсором ---------------- */
