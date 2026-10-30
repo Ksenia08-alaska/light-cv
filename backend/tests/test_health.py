@@ -372,3 +372,28 @@ class AdaptationReportTest(HealthTest):
         lead = self.lead_api.get("/api/health/report").json()
         self.assertEqual([x["name"] for x in lead["teams"]], ["Продажи"])  # руководитель — только своя команда
         self.assertIsNone(lead["org_trend"])
+
+
+@override_settings(TASKS_SYNC=True, REST_FRAMEWORK=NO_THROTTLE, REQUIRE_EMAIL_VERIFICATION=False, OPENROUTER_API_KEY="")
+class PreviewTest(HealthTest):
+    test_full_cycle_anonymity_and_signals = test_help_routing_and_visibility = test_reminders_close_and_hire = test_hire_from_candidate = None
+
+    def test_preview_send(self):
+        self.enable()
+        self.api.post("/api/health/questions", {"text": "Мне понятна новая система премий"}, format="json")
+        mail.outbox.clear()
+        r = self.api.post("/api/health/preview", {"email": "boss@client.test", "block": "B"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(any("пробный опрос" in m.subject for m in mail.outbox if "boss@client.test" in m.to))
+        token = r.json()["link"].rsplit("/", 1)[-1]
+        info = APIClient().get(f"/api/public/p/{token}").json()
+        self.assertTrue(info["preview"])
+        self.assertEqual(info["survey"]["block"]["code"], "B")
+        self.assertEqual(len(info["survey"]["custom"]), 1)
+        codes = codes_for("B") + [info["survey"]["custom"][0]["code"]]
+        r = APIClient().post(f"/api/public/p/{token}/submit", {"answers": {c: 4 for c in codes}, "help": {"need": "anonymous", "topic": "workload"}}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(PulseResponse.objects.count(), 0)  # ничего не сохранили
+        self.assertEqual(HelpRequest.objects.count(), 0)
+        self.assertEqual(APIClient().get("/api/public/p/pv_bad").status_code, 404)
+        self.assertEqual(self.lead_api.post("/api/health/preview", {"email": "x@y.test"}, format="json").status_code, 403)

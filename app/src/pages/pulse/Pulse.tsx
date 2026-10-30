@@ -220,7 +220,7 @@ export default function Pulse() {
           <h1 className="display" style={{ margin: '12px 0 6px', fontSize: 26 }}>
             {t('p.thanks')}
           </h1>
-          <p style={{ margin: 0 }}>{t('p.thanksLead')}</p>
+          <p style={{ margin: 0 }}>{d.preview ? t('p.previewDone') : t('p.thanksLead')}</p>
         </div>
         {done?.personal && Object.keys(done.personal).length > 0 && (
           <div className="card">
@@ -229,9 +229,11 @@ export default function Pulse() {
             <Bars indices={done.personal} labels={done.labels} />
           </div>
         )}
-        <Link className="btn lg" to={meLink}>
-          {t('p.toMyPage')}
-        </Link>
+        {!d.preview && (
+          <Link className="btn lg" to={meLink}>
+            {t('p.toMyPage')}
+          </Link>
+        )}
       </PShell>
     );
 
@@ -260,16 +262,19 @@ export default function Pulse() {
       >
         <div className="hero-cand">
           <span className="section-pill" style={{ background: 'rgba(255,255,255,.12)', color: '#fff' }}>
-            <HeartPulse size={14} /> {t('p.pill', { n: d.cycle })}
+            <HeartPulse size={14} /> {d.preview ? t('p.previewPill') : t('p.pill', { n: d.cycle })}
           </span>
           <h1 className="display" style={{ margin: '14px 0 8px', fontSize: 26 }}>
-            {t('p.hello', { name: d.name })}
+            {d.name ? t('p.hello', { name: d.name }) : t('p.helloAnon')}
           </h1>
           <p style={{ margin: 0 }}>{t('p.introLead', { org: d.org })}</p>
-          <p className="small" style={{ margin: '10px 0 0' }}>
-            {t('p.until', { d: fmtDate(d.closes_at, lang) })}
-          </p>
+          {!d.preview && (
+            <p className="small" style={{ margin: '10px 0 0' }}>
+              {t('p.until', { d: fmtDate(d.closes_at, lang) })}
+            </p>
+          )}
         </div>
+        {d.preview && <Alert kind="yellow">{t('p.previewNote')}</Alert>}
         <div className="card">
           <h3 style={{ marginTop: 0 }}>
             <Lock size={16} style={{ verticalAlign: '-2px' }} /> {t('p.privacyTitle')}

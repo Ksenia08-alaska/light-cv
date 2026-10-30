@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from django.utils import timezone
 from rest_framework.decorators import api_view, authentication_classes, permission_classes, throttle_classes
 from rest_framework.exceptions import NotFound, ValidationError
@@ -62,9 +64,47 @@ def _privacy(org, lang):
     return [x.format(n=n) for x in PRIVACY[lang]]
 
 
+PREVIEW_PREFIX = "pv_"
+PREVIEW_SALT = "lightcv.pulse.preview"
+
+
+def preview_token(org, block: str, lang: str) -> str:
+    from django.core import signing
+
+    return PREVIEW_PREFIX + signing.dumps({"o": org.pk, "b": block, "l": lang}, salt=PREVIEW_SALT, compress=True)
+
+
+def _preview(token):
+    from django.core import signing
+
+    from apps.accounts.models import Organization
+
+    try:
+        data = signing.loads(token[len(PREVIEW_PREFIX):], salt=PREVIEW_SALT, max_age=30 * 86400)
+    except signing.BadSignature:
+        raise NotFound("Ссылка недействительна или устарела")
+    org = Organization.objects.filter(pk=data["o"]).first()
+    if not org:
+        raise NotFound("Ссылка недействительна")
+    from .models import PulseQuestion
+    from .service import MAX_CUSTOM
+
+    custom = [{"code": q.code, "text": q.text} for q in PulseQuestion.objects.filter(organization=org, active=True)[:MAX_CUSTOM]]
+    return org, data["b"], data.get("l", "ru"), custom
+
+
 @api_view(["GET"])
 @_public
 def pulse(request, token):
+    if token.startswith(PREVIEW_PREFIX):
+        org, block, dl, custom = _preview(token)
+        lang = lang_of(request.GET.get("lang") or dl)
+        s = settings_for(org)
+        return Response({
+            "state": "open", "preview": True, "language": lang, "default_language": lang_of(dl), "org": org.name, "name": "",
+            "cycle": 0, "closes_at": timezone.now() + timedelta(days=30), "survey": survey(block, lang, custom),
+            "privacy": _privacy(org, lang), "emergency": EMERGENCY[lang], "emergency_note": s.emergency_note, "me": None, "has_manager": True,
+        })
     a = _assignment(token)
     lang = lang_of(request.GET.get("lang") or a.employee.language)
     c = a.cycle
@@ -111,6 +151,13 @@ def _help_data(raw) -> dict | None:
 @api_view(["POST"])
 @_public
 def pulse_submit(request, token):
+    if token.startswith(PREVIEW_PREFIX):  # пробный опрос: проверяем ответы и показываем результат, но ничего не сохраняем
+        org, block, dl, custom = _preview(token)
+        answers = _clean_answers(block, request.data.get("answers") or {}, custom)
+        _help_data(request.data.get("help"))
+        from .scoring import indices as ix
+
+        return Response({"ok": True, "preview": True, "personal": ix(answers, scope="personal"), "labels": index_labels(lang_of(dl)), "me": None})
     a = _assignment(token)
     c = a.cycle
     if a.completed_at:

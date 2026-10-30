@@ -1797,3 +1797,5 @@ details.more[open] > summary::before { content: '▾'; }
   .report { padding: 16px 12px; }
   .report__table { display: block; overflow-x: auto; }
 }
+.pvform { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 700px) { .pvform { grid-template-columns: minmax(0, 1fr); } }

@@ -99,6 +99,7 @@ api = [
     path("health/signals/<int:pk>", hv.signal_detail),
     path("health/import", hv.import_preview),
     path("health/report", hv.report),
+    path("health/preview", hv.preview_send),
     path("health/adaptation", hv.adaptation_list),
     path("health/adaptation/<int:pk>", hv.adaptation_detail),
     path("public/a/<str:token>", pulse.adapt),

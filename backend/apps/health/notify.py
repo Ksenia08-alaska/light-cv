@@ -193,3 +193,15 @@ def adaptation_done(check):
         lines.append("Сотрудник просит о разговоре — запрос помощи создан.")
     send_later(f"{org.name}: адаптация {e.full_name} — нужен разговор", to, title="Адаптация новичка", lines=lines,
                button=("Открыть «Адаптацию»", link("/app/health?tab=adaptation")))
+
+
+def pulse_preview(org, email: str, token: str, lang: str = "ru", sender=None):
+    ru = lang != "en"
+    send_later(f"{org.name}: пробный опрос «Пульс команды»" if ru else f"{org.name}: Team pulse — sample survey", [email],
+               lang="ru" if ru else "en", from_name=_from(org), footer=_foot(org, ru),
+               title="Так выглядит опрос для сотрудников" if ru else "This is what employees receive",
+               lines=[("Это пробный опрос: 14 вопросов, около 3 минут. Ответы никуда не сохраняются и не попадают в результаты команды."
+                       if ru else "This is a sample survey: 14 questions, about 3 minutes. Answers are not saved or counted."),
+                      (f"Отправил(а): {sender}" if ru else f"Sent by: {sender}") if sender else ""],
+               button=("Открыть опрос" if ru else "Open the survey", link(f"/p/{token}")),
+               note="Ссылка действует 30 дней." if ru else "The link is valid for 30 days.")
