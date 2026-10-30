@@ -8,7 +8,8 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 COPY . .
-RUN DEBUG=1 python manage.py collectstatic --noinput
+# собираем статику так же, как она будет отдаваться в продакшене (с манифестом), иначе админка падает с ошибкой 500
+RUN DEBUG=0 SECRET_KEY=build-only-collectstatic python manage.py collectstatic --noinput
 
 RUN useradd -m lightcv && mkdir -p /app/media && chown -R lightcv /app
 USER lightcv
