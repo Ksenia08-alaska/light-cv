@@ -239,3 +239,12 @@ class AdaptationCheck(models.Model):
         verbose_name_plural = "Опросы адаптации"
         ordering = ["employee", "day"]
         constraints = [models.UniqueConstraint(fields=["employee", "day"], name="uniq_adaptation_day")]
+
+
+class PulsePreview(HealthSettings):
+    """Только для админки платформы: страница «Отправить пробный опрос»."""
+
+    class Meta:
+        proxy = True
+        verbose_name = "Пробный опрос (отправить)"
+        verbose_name_plural = "Пробный опрос (отправить)"

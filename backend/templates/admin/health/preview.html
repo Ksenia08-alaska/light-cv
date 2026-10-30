@@ -1,0 +1,15 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<div style="max-width:640px">
+  <p>Человек получит такое же письмо, как сотрудники, со ссылкой на опрос (14 вопросов, около 3 минут).
+     В опросе есть пометка «Пробный опрос». <b>Ответы никуда не сохраняются</b> и не попадают в результаты компаний.</p>
+  <form method="post">{% csrf_token %}
+    <table>{{ form.as_table }}</table>
+    <p style="margin-top:16px"><input type="submit" class="default" value="Отправить пробный опрос"></p>
+  </form>
+  {% if link %}
+    <p style="margin-top:20px">Ссылка (можно открыть самой или переслать в мессенджере):<br>
+      <a href="{{ link }}" target="_blank">{{ link }}</a></p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -71,7 +71,7 @@ PREVIEW_SALT = "lightcv.pulse.preview"
 def preview_token(org, block: str, lang: str) -> str:
     from django.core import signing
 
-    return PREVIEW_PREFIX + signing.dumps({"o": org.pk, "b": block, "l": lang}, salt=PREVIEW_SALT, compress=True)
+    return PREVIEW_PREFIX + signing.dumps({"o": org.pk if org else None, "b": block, "l": lang}, salt=PREVIEW_SALT, compress=True)
 
 
 def _preview(token):
@@ -83,12 +83,14 @@ def _preview(token):
         data = signing.loads(token[len(PREVIEW_PREFIX):], salt=PREVIEW_SALT, max_age=30 * 86400)
     except signing.BadSignature:
         raise NotFound("Ссылка недействительна или устарела")
-    org = Organization.objects.filter(pk=data["o"]).first()
-    if not org:
-        raise NotFound("Ссылка недействительна")
     from .models import PulseQuestion
     from .service import MAX_CUSTOM
 
+    if data.get("o") is None:  # пробный опрос от Light CV без компании
+        return None, data["b"], data.get("l", "ru"), []
+    org = Organization.objects.filter(pk=data["o"]).first()
+    if not org:
+        raise NotFound("Ссылка недействительна")
     custom = [{"code": q.code, "text": q.text} for q in PulseQuestion.objects.filter(organization=org, active=True)[:MAX_CUSTOM]]
     return org, data["b"], data.get("l", "ru"), custom
 
@@ -99,11 +101,11 @@ def pulse(request, token):
     if token.startswith(PREVIEW_PREFIX):
         org, block, dl, custom = _preview(token)
         lang = lang_of(request.GET.get("lang") or dl)
-        s = settings_for(org)
         return Response({
-            "state": "open", "preview": True, "language": lang, "default_language": lang_of(dl), "org": org.name, "name": "",
+            "state": "open", "preview": True, "language": lang, "default_language": lang_of(dl), "org": org.name if org else "Light CV", "name": "",
             "cycle": 0, "closes_at": timezone.now() + timedelta(days=30), "survey": survey(block, lang, custom),
-            "privacy": _privacy(org, lang), "emergency": EMERGENCY[lang], "emergency_note": s.emergency_note, "me": None, "has_manager": True,
+            "privacy": [x.format(n=settings_for(org).min_group if org else 7) for x in PRIVACY[lang]], "emergency": EMERGENCY[lang],
+            "emergency_note": settings_for(org).emergency_note if org else "", "me": None, "has_manager": True,
         })
     a = _assignment(token)
     lang = lang_of(request.GET.get("lang") or a.employee.language)

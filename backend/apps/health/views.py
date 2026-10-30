@@ -594,22 +594,3 @@ def report(request):
         resp["Content-Disposition"] = f'attachment; filename="team-pulse-{timezone.now():%Y-%m-%d}.xlsx"'
         return resp
     return Response(rep)
-
-
-@api_view(["POST"])
-@permission_classes([HasOrg])
-def preview_send(request):
-    """Отправить пробный опрос на любую почту (себе, руководителю, клиенту). Ответы не сохраняются."""
-    require(request, "manage_org")
-    from .public import preview_token
-    from .questions import BLOCK_ORDER
-
-    email = str(request.data.get("email") or "").strip().lower()
-    if not importer.EMAIL_RE.match(email):
-        raise ValidationError({"email": ["Проверьте почту"]})
-    block = request.data.get("block") if request.data.get("block") in BLOCK_ORDER else "A"
-    lang = "en" if request.data.get("language") == "en" else "ru"
-    token = preview_token(request.org, block, lang)
-    notify.pulse_preview(request.org, email, token, lang, sender=request.user.full_name or request.user.email)
-    audit("health.preview_sent", organization=request.org, user=request.user, data={"email": email, "block": block}, request=request)
-    return Response({"ok": True, "link": notify.link(f"/p/{token}")})

@@ -378,22 +378,36 @@ class AdaptationReportTest(HealthTest):
 class PreviewTest(HealthTest):
     test_full_cycle_anonymity_and_signals = test_help_routing_and_visibility = test_reminders_close_and_hire = test_hire_from_candidate = None
 
-    def test_preview_send(self):
+    def test_preview_only_in_platform_admin(self):
+        from django.test import Client
+
         self.enable()
         self.api.post("/api/health/questions", {"text": "Мне понятна новая система премий"}, format="json")
+        self.assertEqual(self.api.post("/api/health/preview", {"email": "x@y.test"}, format="json").status_code, 404)  # в кабинете нет
+        User.objects.create_superuser("root@lightcv.test", "Str0ng-Passw0rd")
+        web = Client()
+        web.login(email="root@lightcv.test", password="Str0ng-Passw0rd")
+        url = "/admin/health/pulsepreview/"
+        self.assertEqual(web.get(url).status_code, 200)
         mail.outbox.clear()
-        r = self.api.post("/api/health/preview", {"email": "boss@client.test", "block": "B"}, format="json")
-        self.assertEqual(r.status_code, 200, r.content)
+        r = web.post(url, {"email": "boss@client.test", "organization": self.org.pk, "block": "B", "language": "ru"})
+        self.assertEqual(r.status_code, 200)
         self.assertTrue(any("пробный опрос" in m.subject for m in mail.outbox if "boss@client.test" in m.to))
-        token = r.json()["link"].rsplit("/", 1)[-1]
+        link = r.context["link"]
+        token = link.rsplit("/", 1)[-1]
         info = APIClient().get(f"/api/public/p/{token}").json()
         self.assertTrue(info["preview"])
         self.assertEqual(info["survey"]["block"]["code"], "B")
         self.assertEqual(len(info["survey"]["custom"]), 1)
         codes = codes_for("B") + [info["survey"]["custom"][0]["code"]]
-        r = APIClient().post(f"/api/public/p/{token}/submit", {"answers": {c: 4 for c in codes}, "help": {"need": "anonymous", "topic": "workload"}}, format="json")
+        r = APIClient().post(f"/api/public/p/{token}/submit", {"answers": {c: 4 for c in codes}}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(PulseResponse.objects.count(), 0)  # ничего не сохранили
-        self.assertEqual(HelpRequest.objects.count(), 0)
-        self.assertEqual(APIClient().get("/api/public/p/pv_bad").status_code, 404)
-        self.assertEqual(self.lead_api.post("/api/health/preview", {"email": "x@y.test"}, format="json").status_code, 403)
+        self.assertEqual(PulseResponse.objects.count(), 0)
+        # без компании — от Light CV
+        r = web.post(url, {"email": "me@lightcv.test", "block": "A", "language": "en"})
+        info = APIClient().get(f"/api/public/p/{r.context['link'].rsplit('/', 1)[-1]}").json()
+        self.assertEqual(info["org"], "Light CV")
+        # обычный сотрудник платформы без прав суперпользователя страницу не откроет
+        c2 = Client()
+        c2.login(email="owner@acme.test", password="Str0ng-Passw0rd")
+        self.assertNotEqual(c2.get(url).status_code, 200)

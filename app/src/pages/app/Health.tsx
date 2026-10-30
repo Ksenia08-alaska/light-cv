@@ -59,7 +59,6 @@ export default function Health() {
       {tab === 'adaptation' && <Adaptation />}
       {tab === 'settings' && manage && (
         <div className="stack">
-          <PreviewSend />
           <SettingsTab s={d.settings} />
           <OwnQuestions />
         </div>
@@ -1204,71 +1203,5 @@ function AdaptModal({ id, onClose }: { id: number; onClose: () => void }) {
         </div>
       )}
     </Modal>
-  );
-}
-
-// ---------------- пробный опрос ----------------
-
-function PreviewSend() {
-  const { t } = useI18n();
-  const { me } = useAuth();
-  const toast = useToast();
-  const [v, setV] = useState({ email: me?.user.email || '', block: 'A', language: 'ru' });
-  const [link, setLink] = useState('');
-  const send = useMutation({
-    mutationFn: () => api<any>('health/preview', { method: 'POST', body: v }),
-    onSuccess: (r) => {
-      setLink(r.link);
-      toast(t('h.pvSent', { email: v.email }));
-    },
-    onError: (e: any) => toast(e.fieldError?.('email') || e.message, 'error'),
-  });
-  const blocks = ['A', 'B', 'C', 'D'];
-  return (
-    <div className="card stack" style={{ maxWidth: 760 }}>
-      <div>
-        <h3 style={{ margin: 0 }}>{t('h.pvTitle')}</h3>
-        <p className="small muted" style={{ margin: '6px 0 0' }}>
-          {t('h.pvHelp')}
-        </p>
-      </div>
-      <div className="pvform">
-        <Field label={t('h.workEmail')}>
-          <input className="input" type="email" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} placeholder="name@company.by" />
-        </Field>
-        <Field label={t('h.pvBlock')}>
-          <select className="select" value={v.block} onChange={(e) => setV({ ...v, block: e.target.value })}>
-            {blocks.map((b) => (
-              <option key={b} value={b}>
-                {t(`h.block.${b}`)}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label={t('h.pvLang')}>
-          <select className="select" value={v.language} onChange={(e) => setV({ ...v, language: e.target.value })}>
-            <option value="ru">Русский</option>
-            <option value="en">English</option>
-          </select>
-        </Field>
-      </div>
-      <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
-        <button className="btn" onClick={() => send.mutate()} disabled={send.isPending || !v.email.includes('@')}>
-          <Send size={16} />
-          {t('h.pvSend')}
-        </button>
-        {link && (
-          <>
-            <a className="btn secondary" href={link} target="_blank" rel="noreferrer">
-              {t('h.pvOpen')}
-            </a>
-            <button className="btn ghost" onClick={() => copy(link).then(() => toast(t('h.linkCopied'))).catch(() => toast(link))}>
-              <Link2 size={16} />
-              {t('common.copy')}
-            </button>
-          </>
-        )}
-      </div>
-    </div>
   );
 }

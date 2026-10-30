@@ -1,6 +1,10 @@
-from django.contrib import admin
+from django import forms
+from django.contrib import admin, messages
+from django.shortcuts import render
 
-from .models import Employee, HealthSettings, HelpRequest, PulseCycle, Signal, Team
+from apps.accounts.models import Organization
+
+from .models import Employee, HealthSettings, HelpRequest, PulseCycle, PulsePreview, Signal, Team
 
 
 @admin.register(HealthSettings)
@@ -43,3 +47,39 @@ class HelpRequestAdmin(admin.ModelAdmin):
 class SignalAdmin(admin.ModelAdmin):
     list_display = ("organization", "team", "kind", "index", "value", "delta", "status")
     list_filter = ("kind", "status")
+
+
+class PreviewForm(forms.Form):
+    email = forms.EmailField(label="Кому отправить (почта)")
+    organization = forms.ModelChoiceField(Organization.objects.all(), required=False, label="От имени компании",
+                                          help_text="Если пусто — от Light CV. С компанией в опрос попадут её свои вопросы.")
+    block = forms.ChoiceField(label="Сменный блок", choices=[("A", "Задачи и нагрузка"), ("B", "Команда"), ("C", "Развитие"),
+                                                             ("D", "Руководство и изменения")])
+    language = forms.ChoiceField(label="Язык", choices=[("ru", "Русский"), ("en", "English")])
+
+
+@admin.register(PulsePreview)
+class PulsePreviewAdmin(admin.ModelAdmin):
+    """Отправить на любую почту тот же опрос, что получают сотрудники. Ответы не сохраняются. Видно только в админке платформы."""
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def changelist_view(self, request, extra_context=None):
+        from . import notify
+        from .public import preview_token
+
+        link = None
+        form = PreviewForm(request.POST or None)
+        if request.method == "POST" and form.is_valid():
+            d = form.cleaned_data
+            token = preview_token(d["organization"], d["block"], d["language"])
+            notify.pulse_preview(d["organization"], d["email"], token, d["language"])
+            link = notify.link(f"/p/{token}")
+            messages.success(request, f"Пробный опрос отправлен на {d['email']}. Ссылка действует 30 дней.")
+        ctx = {**self.admin_site.each_context(request), "title": "Отправить пробный опрос «Пульс команды»", "form": form, "link": link,
+               "opts": self.model._meta}
+        return render(request, "admin/health/preview.html", ctx)
