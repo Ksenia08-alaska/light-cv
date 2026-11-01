@@ -172,6 +172,7 @@ export const en: Dict = {
     product: 'Product',
     company: 'Company',
     privacy: 'Privacy',
+    terms: 'Terms of use',
     rights: 'All rights reserved.',
   },
 };

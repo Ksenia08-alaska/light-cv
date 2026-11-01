@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Check, HeartPulse, LifeBuoy, Lock, ShieldCheck } from 'lucide-react';
-import { api } from '../../lib/api';
+import { api, legalUrl } from '../../lib/api';
 import { useI18n, type Lang } from '../../lib/i18n';
 import { fmtDate } from '../../lib/format';
 import { Alert, ErrorBox, Field, Loading, Logo } from '../../components/ui';
@@ -45,15 +45,23 @@ export function PShell({ children, title, progress, foot }: { children: ReactNod
 }
 
 export function Privacy({ items }: { items: string[] }) {
+  const { t } = useI18n();
   return (
-    <ul className="pprivacy">
-      {items.map((x, i) => (
-        <li key={i}>
-          <ShieldCheck size={16} />
-          <span>{x}</span>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="pprivacy">
+        {items.map((x, i) => (
+          <li key={i}>
+            <ShieldCheck size={16} />
+            <span>{x}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="tiny" style={{ margin: '12px 0 0' }}>
+        <a href={legalUrl('employee-notice')} target="_blank" rel="noreferrer">
+          {t('p.noticeDoc')}
+        </a>
+      </p>
+    </>
   );
 }
 

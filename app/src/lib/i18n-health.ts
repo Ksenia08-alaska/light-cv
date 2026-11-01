@@ -275,4 +275,5 @@ export const HEALTH: Record<string, [string, string]> = {
   'p.helloAnon': ['Как прошли последние две недели?', 'How were the last two weeks?'],
   'p.previewNote': ['Это пробный опрос: так его видят сотрудники. Ответы никуда не сохраняются.', 'This is a sample: this is what employees see. Answers are not saved.'],
   'p.previewDone': ['Так выглядит конец опроса для сотрудника. В пробном режиме ответы не сохранены.', 'This is how the survey ends for an employee. In sample mode nothing was saved.'],
+  'p.noticeDoc': ['Полное уведомление для сотрудников и ваши права', 'Full employee notice and your rights'],
 };

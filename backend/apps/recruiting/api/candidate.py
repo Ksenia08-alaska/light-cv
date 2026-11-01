@@ -26,7 +26,7 @@ from apps.recruiting.services import catalog
 from apps.recruiting.services.questions import build_plan, question_payload, section_of, validate_answer
 from apps.recruiting.tasks import enqueue, process_application
 
-CONSENT_VERSION = "2026-10-v1"
+CONSENT_VERSION = "2026-11-v2"  # редакция согласия от 01.11.2026 (сайт: /legal/candidate-consent)
 OPTIONAL_CONSENTS = ["pool", "offers", "references", "research"]
 
 

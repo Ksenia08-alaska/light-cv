@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Check, Eye, Sprout } from 'lucide-react';
-import { api } from '../../lib/api';
+import { api, legalUrl } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import { Alert, ErrorBox, Field, Loading } from '../../components/ui';
 import { PShell } from './Pulse';
@@ -91,6 +91,11 @@ export default function Adapt() {
           </h3>
           <p className="small" style={{ margin: 0 }}>
             {d.note}
+          </p>
+          <p className="tiny" style={{ margin: '10px 0 0' }}>
+            <a href={legalUrl('employee-notice')} target="_blank" rel="noreferrer">
+              {t('p.noticeDoc')}
+            </a>
           </p>
         </div>
       </PShell>

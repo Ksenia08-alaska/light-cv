@@ -411,3 +411,28 @@ class PreviewTest(HealthTest):
         c2 = Client()
         c2.login(email="owner@acme.test", password="Str0ng-Passw0rd")
         self.assertNotEqual(c2.get(url).status_code, 200)
+
+
+@override_settings(TASKS_SYNC=True, REST_FRAMEWORK=NO_THROTTLE, REQUIRE_EMAIL_VERIFICATION=False, OPENROUTER_API_KEY="")
+class RetentionTest(HealthTest):
+    test_full_cycle_anonymity_and_signals = test_help_routing_and_visibility = test_reminders_close_and_hire = test_hire_from_candidate = None
+
+    def test_purge_by_policy_terms(self):
+        from apps.recruiting.tasks import purge_expired_data
+
+        self.enable()
+        t = self.team("Продажи")
+        self.staff(t, 2, "s")
+        self.api.post("/api/health/start")
+        old = PulseCycle.objects.get()
+        PulseCycle.objects.filter(pk=old.pk).update(starts_at=timezone.now() - timedelta(days=800), status="closed")
+        e = Employee.objects.first()
+        h = service.create_help(self.org, employee=e, data={"topic": "workload"}, anonymous=True)
+        HelpRequest.objects.filter(pk=h.pk).update(status="closed")
+        HelpRequest.objects.filter(pk=h.pk).update(updated_at=timezone.now() - timedelta(days=400))
+        fresh = service.create_help(self.org, employee=e, data={"topic": "tools"}, anonymous=True)
+        purge_expired_data()
+        self.assertFalse(PulseCycle.objects.filter(pk=old.pk).exists())
+        self.assertFalse(HelpRequest.objects.filter(pk=h.pk).exists())
+        self.assertTrue(HelpRequest.objects.filter(pk=fresh.pk).exists())
+        self.assertTrue(Employee.objects.filter(pk=e.pk).exists())

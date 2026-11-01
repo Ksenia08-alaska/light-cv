@@ -1,0 +1,209 @@
+---
+import '../styles/global.css';
+import Logo from './Logo.astro';
+import { OPERATOR, EDITION } from '../legal';
+interface Props {
+  title: string;
+  lead?: string;
+}
+const { title, lead } = Astro.props;
+const docs = [
+  { href: '/legal/privacy', label: 'Политика обработки персональных данных' },
+  { href: '/legal/terms', label: 'Пользовательское соглашение' },
+  { href: '/legal/candidate-consent', label: 'Согласие кандидата' },
+  { href: '/legal/employee-notice', label: 'Уведомление и согласие сотрудника' },
+];
+const path = Astro.url.pathname.replace(/\/$/, '');
+---
+
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} — Light CV</title>
+    <meta name="robots" content="index,follow" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  </head>
+  <body class="legal-body">
+    <header class="lg-head">
+      <div class="lg-wrap lg-head__in">
+        <Logo variant="dark" href="/" />
+        <a class="lg-back" href="/">← На главную</a>
+      </div>
+    </header>
+    <main class="lg-wrap lg-main">
+      <nav class="lg-docs" aria-label="Документы">
+        {docs.map((d) => <a href={d.href} class={path === d.href ? 'on' : ''}>{d.label}</a>)}
+      </nav>
+      <article class="lg-doc">
+        <h1>{title}</h1>
+        <p class="lg-ed">Редакция от {EDITION}</p>
+        {lead && <p class="lg-lead">{lead}</p>}
+        <slot />
+        {
+          (OPERATOR.name || OPERATOR.email) && (
+            <section class="lg-req">
+              <h2>Реквизиты и контакты</h2>
+              {OPERATOR.name && <p>{OPERATOR.name}</p>}
+              {OPERATOR.unp && <p>УНП {OPERATOR.unp}</p>}
+              {OPERATOR.address && <p>Адрес: {OPERATOR.address}</p>}
+              {OPERATOR.bank && <p>{OPERATOR.bank}</p>}
+              {OPERATOR.email && (
+                <p>
+                  Электронная почта: <a href={`mailto:${OPERATOR.email}`}>{OPERATOR.email}</a>
+                </p>
+              )}
+              {OPERATOR.phone && <p>Телефон: {OPERATOR.phone}</p>}
+            </section>
+          )
+        }
+      </article>
+    </main>
+    <footer class="lg-foot">
+      <div class="lg-wrap">© {new Date().getFullYear()} Light CV</div>
+    </footer>
+  </body>
+</html>
+
+<style is:global>
+  .legal-body {
+    background: #fff;
+    color: #0a1633;
+    --mark-gap: #040a1c;
+  }
+  .lg-wrap {
+    width: min(1120px, 100% - 32px);
+    margin: 0 auto;
+  }
+  .lg-head {
+    background: var(--navy-950);
+    padding: 16px 0;
+  }
+  .lg-head__in {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .lg-back {
+    color: rgba(255, 255, 255, 0.75);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.92rem;
+  }
+  .lg-main {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    gap: 48px;
+    padding: 48px 0 72px;
+  }
+  .lg-docs {
+    position: sticky;
+    top: 24px;
+    align-self: start;
+    display: grid;
+    gap: 4px;
+  }
+  .lg-docs a {
+    padding: 10px 12px;
+    border-radius: 12px;
+    color: #4a5878;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.92rem;
+    line-height: 1.35;
+  }
+  .lg-docs a.on {
+    background: #ecf8fe;
+    color: #0284c7;
+  }
+  .lg-doc {
+    max-width: 760px;
+    font-size: 1rem;
+    line-height: 1.7;
+  }
+  .lg-doc h1 {
+    font-family: var(--font-display);
+    font-size: clamp(1.6rem, 3.2vw, 2.3rem);
+    line-height: 1.15;
+    margin: 0 0 8px;
+  }
+  .lg-ed {
+    margin: 0 0 24px;
+    color: #6b7792;
+    font-size: 0.9rem;
+  }
+  .lg-lead {
+    padding: 16px 18px;
+    border-radius: 14px;
+    background: #f4f6fb;
+  }
+  .lg-doc h2 {
+    font-size: 1.15rem;
+    margin: 36px 0 10px;
+    line-height: 1.35;
+  }
+  .lg-doc h3 {
+    font-size: 1rem;
+    margin: 20px 0 6px;
+  }
+  .lg-doc ul,
+  .lg-doc ol {
+    padding-left: 22px;
+  }
+  .lg-doc li {
+    margin: 4px 0;
+  }
+  .lg-doc table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.92rem;
+    margin: 10px 0;
+    display: block;
+    overflow-x: auto;
+  }
+  .lg-doc th,
+  .lg-doc td {
+    text-align: left;
+    vertical-align: top;
+    padding: 8px 10px;
+    border-bottom: 1px solid #dfe5f0;
+  }
+  .lg-doc th {
+    color: #4a5878;
+    font-size: 0.82rem;
+  }
+  .lg-req {
+    margin-top: 40px;
+    padding-top: 8px;
+    border-top: 2px solid #0a1633;
+  }
+  .lg-req p {
+    margin: 2px 0;
+  }
+  .lg-foot {
+    padding: 24px 0;
+    color: #6b7792;
+    font-size: 0.85rem;
+    border-top: 1px solid #dfe5f0;
+  }
+  @media (max-width: 860px) {
+    .lg-main {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+      padding-top: 24px;
+    }
+    .lg-docs {
+      position: static;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .lg-docs a {
+      padding: 7px 11px;
+      border: 1px solid #dfe5f0;
+      font-size: 0.82rem;
+    }
+  }
+</style>

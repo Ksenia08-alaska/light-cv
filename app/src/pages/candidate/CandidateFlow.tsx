@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, Clock, FileUp, ShieldCheck, Sparkles } from 'lucide-react';
-import { api, ApiError } from '../../lib/api';
+import { api, ApiError, legalUrl } from '../../lib/api';
 import { useI18n, type Lang } from '../../lib/i18n';
 import { Alert, Field, Loading, Logo, Modal, Spinner } from '../../components/ui';
 
@@ -282,6 +282,15 @@ function Start({ info, token, onStarted, onAlready }: { info: Info; token: strin
             {t('c.consent')}
           </span>
         </label>
+        <div className="tiny" style={{ marginTop: -4, paddingLeft: 30 }}>
+          <a href={legalUrl('candidate-consent')} target="_blank" rel="noreferrer">
+            {t('c.consentFull')}
+          </a>
+          {' · '}
+          <a href={legalUrl('privacy')} target="_blank" rel="noreferrer">
+            {t('c.privacyDoc')}
+          </a>
+        </div>
         <details>
           <summary className="small strong" style={{ cursor: 'pointer' }}>
             {t('c.optional')}

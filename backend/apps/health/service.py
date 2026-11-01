@@ -244,3 +244,21 @@ def _signal(cycle, team, kind, index, value, delta) -> list[Signal]:
     sig, new = Signal.objects.get_or_create(organization=cycle.organization, team=team, cycle=cycle, kind=kind, index=index,
                                             defaults={"value": value, "delta": delta})
     return [sig] if new else []
+
+
+# ---------------- сроки хранения (см. Политику обработки персональных данных) ----------------
+
+PULSE_KEEP_DAYS = 730        # исходные ответы «Пульса» — до 24 месяцев
+ADAPTATION_KEEP_DAYS = 730   # ответы адаптации — до 24 месяцев после прохождения
+HELP_KEEP_DAYS = 365         # обращения — до 12 месяцев после закрытия
+
+
+def purge(now=None) -> dict:
+    from .models import AdaptationCheck
+
+    now = now or timezone.now()
+    out = {}
+    out["cycles"] = PulseCycle.objects.filter(starts_at__lt=now - timedelta(days=PULSE_KEEP_DAYS)).delete()[0]
+    out["adaptation"] = AdaptationCheck.objects.filter(completed_at__lt=now - timedelta(days=ADAPTATION_KEEP_DAYS)).delete()[0]
+    out["help"] = HelpRequest.objects.filter(status="closed", updated_at__lt=now - timedelta(days=HELP_KEEP_DAYS)).delete()[0]
+    return out

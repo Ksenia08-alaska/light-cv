@@ -1799,3 +1799,14 @@ details.more[open] > summary::before { content: '▾'; }
 }
 .pvform { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; }
 @media (max-width: 700px) { .pvform { grid-template-columns: minmax(0, 1fr); } }
+
+/* Методика и источники — неброская строка внизу кабинета */
+.method-foot { display: flex; flex-wrap: wrap; gap: 6px 10px; justify-content: center; margin: 40px 0 8px; font-size: 12px; color: var(--muted, #8a8f98); opacity: .8; }
+.method-foot__link { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: none; }
+.method-foot__link:hover { text-decoration: underline; opacity: 1; }
+.method-refs { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.5; color: var(--muted, #6b7280); }
+.method-refs li { margin-bottom: 4px; }
+.modal > .row.between { flex-wrap: nowrap; gap: 12px; }
+.modal > .row.between > h2 { min-width: 0; flex: 1; }
+.modal > .row.between > .icon-btn { flex: none; }
+@media (max-width: 560px) { .method-foot span[aria-hidden] { display: none; } .method-foot { flex-direction: column; align-items: center; } }

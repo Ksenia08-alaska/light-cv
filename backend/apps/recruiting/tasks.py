@@ -195,6 +195,12 @@ def purge_expired_data():
             if cand.in_pool and cand.updated_at > pool_cutoff:
                 continue
             anonymize_candidate(cand, reason="retention")
+    # «Пульс команды»: сроки хранения ответов, адаптации и обращений; журнал действий — до 3 лет
+    from apps.audit.models import AuditLog
+    from apps.health.service import purge as purge_health
+
+    purge_health()
+    AuditLog.objects.filter(created_at__lt=timezone.now() - timedelta(days=3 * 365)).delete()
 
 
 def run_inline_maintenance():

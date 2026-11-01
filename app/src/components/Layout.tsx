@@ -6,6 +6,7 @@ import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
 import { api, API_URL } from '../lib/api';
 import { Logo } from './ui';
+import { MethodLink } from './Method';
 
 export default function Layout() {
   const { me, logout, can } = useAuth();
@@ -156,6 +157,7 @@ export default function Layout() {
       <main className="main">
         {banner}
         <Outlet />
+        <MethodLink />
       </main>
     </div>
   );

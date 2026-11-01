@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { api, API_URL, ApiError, SITE_URL } from '../../lib/api';
+import { api, API_URL, ApiError, SITE_URL, legalUrl } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { Alert, Field, Loading, Logo } from '../../components/ui';
@@ -157,7 +157,15 @@ export function Signup() {
           {t('auth.create')}
         </button>
         <p className="tiny muted" style={{ margin: 0 }}>
-          {t('auth.terms')}
+          {t('auth.termsA')}{' '}
+          <a href={legalUrl('terms')} target="_blank" rel="noreferrer">
+            {t('auth.termsDoc')}
+          </a>{' '}
+          {t('auth.termsAnd')}{' '}
+          <a href={legalUrl('privacy')} target="_blank" rel="noreferrer">
+            {t('auth.privacyDoc')}
+          </a>
+          .
         </p>
         <div className="small">
           {t('auth.haveAccount')} <Link to="/login">{t('auth.login')}</Link>
