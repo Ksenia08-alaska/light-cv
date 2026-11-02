@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ClipboardList, HeartPulse, Inbox, LayoutDashboard, LogOut, Menu, Settings, Shield, Users, UsersRound, Wallet } from 'lucide-react';
+import { ClipboardList, HeartPulse, Inbox, LayoutDashboard, LogOut, Menu, Settings, Shield, Users, UsersRound, Wallet, Zap } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
 import { api, API_URL } from '../lib/api';
@@ -108,6 +108,8 @@ export default function Layout() {
           <Menu size={22} />
         </button>
         <Logo size={22} />
+        <span className="spacer" />
+        <CreditsWidget compact />
       </div>
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <aside className={`sidebar ${open ? 'open' : ''}`} onClick={(e) => (e.target as HTMLElement).closest('a') && setOpen(false)}>
@@ -118,8 +120,9 @@ export default function Layout() {
           <div className="sidebar__org">
             <b>{org.name}</b>
             <span>
-              {org.plan.name} · {t(`role.${me!.role}`)}
+              {org.billing.is_free ? t('bl.free') : org.plan.name} · {t(`role.${me!.role}`)}
             </span>
+            <CreditsWidget />
           </div>
         )}
         {links.map((l) => (
@@ -166,3 +169,44 @@ export default function Layout() {
     </div>
   );
 }
+
+/** Плашка с кредитами: видна всегда — сколько анализов доступно и сколько можно распределить по вакансиям. */
+function CreditsWidget({ compact = false }: { compact?: boolean }) {
+  const { t } = useI18n();
+  const { me, can } = useAuth();
+  const b = me?.organization?.billing?.balance;
+  if (!b) return null;
+  const pct = b.granted ? Math.min(100, ((b.used + b.reserved) / b.granted) * 100) : 100;
+  const tone = b.available === 0 ? 'out' : b.available <= Math.max(5, b.granted * 0.1) ? 'low' : 'ok';
+  const body = compact ? (
+    <span className={`cw-chip ${tone}`} title={t('cw.available')}>
+      <Zap size={13} />
+      {b.available.toLocaleString('ru-RU')}
+    </span>
+  ) : (
+    <span className={`cw ${tone}`}>
+      <span className="cw__row">
+        <span className="cw__label">
+          <Zap size={13} />
+          {t('cw.available')}
+        </span>
+        <b>{b.available.toLocaleString('ru-RU')}</b>
+      </span>
+      <span className="cw__bar">
+        <i style={{ width: `${100 - pct}%` }} />
+      </span>
+      <span className="cw__sub">
+        {t('cw.free', { n: b.free.toLocaleString('ru-RU') })}
+        {b.queued > 0 && ` · ${t('cw.queued', { n: b.queued })}`}
+      </span>
+    </span>
+  );
+  return can('manage_org') ? (
+    <NavLink to="/app/billing" className="cw-link">
+      {body}
+    </NavLink>
+  ) : (
+    body
+  );
+}
+

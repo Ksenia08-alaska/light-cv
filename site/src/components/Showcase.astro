@@ -16,7 +16,7 @@ const sfx = lang === 'en' ? '-en' : '';
     <div class="show__orb show__orb--b"></div>
   </div>
 
-  <div class="container show__wrap">
+  <div class="container">
     <div class="show__head" data-reveal>
       <div>
         <span class="kicker">{d.kicker}</span>
@@ -35,11 +35,14 @@ const sfx = lang === 'en' ? '-en' : '';
                 <b>{tab.title}</b>
                 <span>{tab.text}</span>
               </span>
-              <i class="show__bar" aria-hidden="true"></i>
+              <i class="show__bar" aria-hidden="true" />
             </button>
           ))
         }
-        <span class="show__live"><i></i>{d.live}</span>
+        <span class="show__live">
+          <i />
+          {d.live}
+        </span>
       </div>
 
       <div class="show__stage" data-reveal data-show-stage>
@@ -49,7 +52,7 @@ const sfx = lang === 'en' ? '-en' : '';
             <figure class:list={['show__pane', { on: i === 0 }]} data-show-pane={tab.key}>
               <div class="device">
                 <div class="device__lid">
-                  <span class="device__cam" aria-hidden="true"></span>
+                  <span class="device__cam" aria-hidden="true" />
                   <div class="device__screen" data-screen data-lenis-prevent tabindex="0" aria-label={`${tab.title} — ${d.scroll}`}>
                     <picture>
                       <source media="(max-width: 899px)" srcset={`/shots/${tab.key}-m${sfx}.webp`} />
@@ -57,11 +60,13 @@ const sfx = lang === 'en' ? '-en' : '';
                     </picture>
                   </div>
                   <span class="device__hint" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 5v14M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                    <svg viewBox="0 0 24 24" width="16" height="16">
+                      <path d="M12 5v14M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
                     {d.scroll}
                   </span>
                 </div>
-                <div class="device__base" aria-hidden="true"></div>
+                <div class="device__base" aria-hidden="true" />
               </div>
               {tab.tips.map((tip, j) => (
                 <span class={`tip tip--${j}`}>
@@ -74,7 +79,6 @@ const sfx = lang === 'en' ? '-en' : '';
         }
       </div>
     </div>
-    <p class="show__note">{d.note}</p>
   </div>
 </section>
 
@@ -82,14 +86,14 @@ const sfx = lang === 'en' ? '-en' : '';
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   document.querySelectorAll<HTMLElement>('[data-show]').forEach((root) => {
     const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-show-tab]'));
-    const panes = root.querySelectorAll<HTMLElement>('[data-show-pane]');
+    const panes = Array.from(root.querySelectorAll<HTMLElement>('[data-show-pane]'));
     const stage = root.querySelector<HTMLElement>('[data-show-stage]');
+    const DURATION = 9000;
     let idx = 0;
     let auto = !reduce;
     let timer = 0;
     let raf = 0;
     let visible = false;
-    const DURATION = 9000;
     const screenOf = (i: number) => panes[i]?.querySelector<HTMLElement>('[data-screen]') || null;
     // экран кабинета медленно прокручивается сам, пока посетитель не начал листать
     const glide = (el: HTMLElement | null) => {
@@ -118,10 +122,9 @@ const sfx = lang === 'en' ? '-en' : '';
     };
     const show = (i: number) => {
       idx = (i + tabs.length) % tabs.length;
-      const k = tabs[idx].dataset.showTab;
       tabs.forEach((x, j) => x.setAttribute('aria-selected', String(j === idx)));
-      panes.forEach((p) => p.classList.toggle('on', p.dataset.showPane === k));
-      root.style.setProperty('--dur', auto ? `${DURATION}ms` : '0ms');
+      panes.forEach((p, j) => p.classList.toggle('on', j === idx));
+      root.style.setProperty('--dur', `${DURATION}ms`);
       root.classList.toggle('is-auto', auto);
       window.clearTimeout(timer);
       const sc = screenOf(idx);
@@ -141,7 +144,7 @@ const sfx = lang === 'en' ? '-en' : '';
       const sc = p.querySelector<HTMLElement>('[data-screen]');
       ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach((ev) => sc?.addEventListener(ev, stop, { passive: true }));
     });
-    const io = new IntersectionObserver(
+    new IntersectionObserver(
       ([e]) => {
         visible = e.isIntersecting;
         if (visible) {
@@ -153,9 +156,7 @@ const sfx = lang === 'en' ? '-en' : '';
         }
       },
       { threshold: 0.3 },
-    );
-    io.observe(root);
-    // мягкая подсветка за курсором
+    ).observe(root);
     if (stage && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
       stage.addEventListener('pointermove', (e) => {
         const r = stage.getBoundingClientRect();
@@ -183,16 +184,7 @@ const sfx = lang === 'en' ? '-en' : '';
   .show__rays {
     position: absolute;
     inset: 0;
-    background: conic-gradient(
-      from 115deg at 0% 0%,
-      transparent 0deg,
-      rgba(247, 201, 72, 0.1) 7deg,
-      transparent 15deg,
-      rgba(14, 165, 240, 0.08) 26deg,
-      transparent 36deg,
-      rgba(247, 201, 72, 0.06) 48deg,
-      transparent 60deg
-    );
+    background: conic-gradient(from 115deg at 0% 0%, transparent 0deg, rgba(247, 201, 72, 0.1) 7deg, transparent 15deg, rgba(14, 165, 240, 0.08) 26deg, transparent 36deg, rgba(247, 201, 72, 0.06) 48deg, transparent 60deg);
     animation: rays 14s ease-in-out infinite alternate;
     transform-origin: 0 0;
   }
@@ -236,7 +228,6 @@ const sfx = lang === 'en' ? '-en' : '';
       transform: translate(-60px, 40px) scale(1.1);
     }
   }
-
   .show__head {
     display: grid;
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
@@ -249,7 +240,6 @@ const sfx = lang === 'en' ? '-en' : '';
     line-height: 1.6;
     color: rgba(255, 255, 255, 0.72);
   }
-
   .show__body {
     margin-top: clamp(2rem, 4vw, 3.2rem);
     display: grid;
@@ -322,7 +312,7 @@ const sfx = lang === 'en' ? '-en' : '';
     transform-origin: 0 50%;
   }
   .is-auto .show__tab[aria-selected='true'] .show__bar {
-    animation: bar var(--dur, 6000ms) linear forwards;
+    animation: bar var(--dur, 9000ms) linear forwards;
   }
   @keyframes bar {
     to {
@@ -343,18 +333,17 @@ const sfx = lang === 'en' ? '-en' : '';
     height: 8px;
     border-radius: 50%;
     background: #22c55e;
-    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.6);
     animation: live 1.8s infinite;
   }
   @keyframes live {
-    70% {
+    0% {
+      box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.6);
+    }
+    70%,
+    100% {
       box-shadow: 0 0 0 9px rgba(34, 197, 94, 0);
     }
-    100% {
-      box-shadow: 0 0 0 0 rgba(34, 197, 94, 0);
-    }
   }
-
   .show__stage {
     position: relative;
     perspective: 1600px;
@@ -391,6 +380,7 @@ const sfx = lang === 'en' ? '-en' : '';
       filter: blur(6px);
     }
   }
+
   /* Устройство: ноутбук на компьютере, телефон на телефоне — по ширине экрана посетителя */
   .device {
     position: relative;
@@ -474,8 +464,8 @@ const sfx = lang === 'en' ? '-en' : '';
     color: #fff;
     font-size: 0.8rem;
     font-weight: 700;
-    pointer-events: none;
     white-space: nowrap;
+    pointer-events: none;
     transition: opacity 0.4s;
     animation: hint 2.4s ease-in-out infinite;
   }
@@ -543,12 +533,6 @@ const sfx = lang === 'en' ? '-en' : '';
       transform: translateY(14px) scale(0.94);
     }
   }
-  .show__note {
-    margin: 1.6rem 0 0;
-    font-size: 0.8rem;
-    color: rgba(255, 255, 255, 0.4);
-  }
-
   @media (max-width: 1100px) {
     .show__body {
       grid-template-columns: minmax(0, 1fr);
@@ -567,29 +551,6 @@ const sfx = lang === 'en' ? '-en' : '';
     }
     .tip--1 {
       left: 0;
-    }
-  }
-  @media (max-width: 860px) {
-    .show__head {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .show__tabs {
-      grid-template-columns: none;
-      grid-auto-flow: column;
-      grid-auto-columns: max-content;
-      overflow-x: auto;
-      scrollbar-width: none;
-      margin-inline: calc(-1 * var(--gutter));
-      padding-inline: var(--gutter);
-    }
-    .show__tabs::-webkit-scrollbar {
-      display: none;
-    }
-    .show__tab {
-      padding: 12px 16px;
-    }
-    .show__tab .show__tt span {
-      display: none !important;
     }
   }
   @media (max-width: 899px) {
@@ -624,17 +585,37 @@ const sfx = lang === 'en' ? '-en' : '';
       bottom: 5%;
     }
   }
+  @media (max-width: 860px) {
+    .show__head {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .show__tabs {
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      grid-auto-columns: max-content;
+      overflow-x: auto;
+      scrollbar-width: none;
+      margin-inline: calc(-1 * var(--gutter));
+      padding-inline: var(--gutter);
+    }
+    .show__tabs::-webkit-scrollbar {
+      display: none;
+    }
+    .show__tab {
+      padding: 12px 16px;
+    }
+    .show__tab .show__tt span {
+      display: none !important;
+    }
+  }
   @media (max-width: 640px) {
     .show__pane {
-      padding: 0;
+      padding: 22px 0;
       transform: none;
     }
     .tip {
       font-size: 0.78rem;
       padding: 8px 12px;
-    }
-    .show__pane {
-      padding: 22px 0;
     }
     .tip--0 {
       left: 0;

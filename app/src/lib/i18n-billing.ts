@@ -1,6 +1,9 @@
 /** Тексты раздела «Подписка и кредиты» и лимитов вакансий (ТЗ «Тарифы, кредиты и лимиты вакансий», ред. 1.1). */
 export const BILLING: Record<string, [string, string]> = {
   'nav.billing': ['Подписка и кредиты', 'Plan & credits'],
+  'cw.available': ['Доступно анализов', 'Analyses available'],
+  'cw.free': ['свободно для вакансий: {n}', 'free to allocate: {n}'],
+  'cw.queued': ['в очереди: {n}', 'queued: {n}'],
   'bl.title': ['Подписка и кредиты', 'Plan & credits'],
   'bl.lead': ['1 кредит — один завершённый анализ анкеты кандидата по вакансии. Начатые и брошенные анкеты не списываются.', '1 credit = one completed analysis of a candidate’s questionnaire for a vacancy. Started or abandoned questionnaires aren’t charged.'],
   'bl.free': ['Бесплатный старт', 'Free start'],

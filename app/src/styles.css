@@ -1871,3 +1871,24 @@ details.more[open] > summary::before { content: '▾'; }
   .plans { grid-template-columns: minmax(0, 1fr); }
   .budget__row { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Плашка с кредитами в боковом меню и в мобильной шапке */
+.cw-link { display: block; text-decoration: none; color: inherit; }
+.cw { display: grid; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.1); }
+.cw__row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.cw__label { display: inline-flex; align-items: center; gap: 5px; color: rgba(255,255,255,.7); font-size: 12px; }
+.cw__label svg { color: #f7c948; }
+.cw b { font-family: var(--font-display); font-size: 18px; color: #fff; display: inline; }
+.cw__bar { height: 5px; border-radius: 99px; background: rgba(255,255,255,.12); overflow: hidden; }
+.cw__bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #0ea5f0, #38bdf8); transition: width .6s; }
+.cw__sub { font-size: 11px; color: rgba(255,255,255,.55); }
+.cw.low .cw__bar i { background: #f7c948; }
+.cw.out .cw__bar i { background: #ef4444; }
+.cw.out b { color: #fca5a5; }
+.cw-link:hover .cw__label { color: #fff; }
+.cw-chip { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 99px; font-size: 13px; font-weight: 800; background: var(--blue-50); color: var(--navy-800); }
+.cw-chip svg { color: #c49000; }
+.cw-chip.low { background: #fff5d6; }
+.cw-chip.out { background: #fee2e2; color: #b91c1c; }
+.sidebar__org .cw b { display: inline; overflow: visible; text-overflow: clip; font-size: 17px; flex: none; }
+.sidebar__org .cw__label { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

@@ -145,6 +145,18 @@ export const en: Dict = {
     },
     note: 'Enabled on request — employees can be uploaded from Excel.',
   },
+  showcase: {
+    kicker: 'See it',
+    title: 'A live workspace, not a picture',
+    live: 'Live workspace',
+    scroll: 'Scroll the screen',
+    lead: 'Scroll the screen — this is the Light CV workspace after a first campaign. On a computer you see a laptop, on a phone — the mobile version.',
+    tabs: [
+      { key: 'rank', title: 'Candidate ranking', text: 'Every candidate on one scale: who is stronger, for which role and by how much.', tips: ['24 candidates assessed equally', 'The best fit is on top'] },
+      { key: 'card', title: 'Candidate breakdown', text: 'Strengths, risks and interview questions — every conclusion shows its source.', tips: ['86 of 100 · strong match', 'Interview questions ready'] },
+      { key: 'pulse', title: 'Team Pulse', text: 'Team health every 14 days, signals and employee requests for help.', tips: ['Signal: workload −16', 'Action plan ready'] },
+    ],
+  },
   pricing: {
     kicker: 'Pricing',
     title: 'Pay for analyses, not for applications',
