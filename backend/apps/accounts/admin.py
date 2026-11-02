@@ -1,4 +1,5 @@
 
+from django import forms
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.db.models import Count, Q
@@ -26,6 +27,17 @@ class UserAdmin(BaseUserAdmin):
         ("Даты", {"fields": ("last_login", "date_joined")}),
     )
     add_fieldsets = ((None, {"classes": ("wide",), "fields": ("email", "full_name", "password1", "password2")}),)
+    actions = ["verify_email", "deactivate"]
+
+    @admin.action(description="Подтвердить email вручную")
+    def verify_email(self, request, qs):
+        n = qs.update(email_verified=True)
+        self.message_user(request, f"Email подтверждён: {n}", messages.SUCCESS)
+
+    @admin.action(description="Отключить вход (без удаления данных)")
+    def deactivate(self, request, qs):
+        n = qs.exclude(pk=request.user.pk).update(is_active=False)
+        self.message_user(request, f"Вход отключён: {n}", messages.SUCCESS)
 
     @admin.display(description="Организация")
     def organization(self, obj):
@@ -69,10 +81,20 @@ class RiskFilter(admin.SimpleListFilter):
         return qs
 
 
+class SubscriptionForm(forms.ModelForm):
+    def clean(self):
+        data = super().clean()
+        a, b = data.get("started_at"), data.get("paid_until")
+        if a and b and b <= a:
+            self.add_error("paid_until", "Дата «Оплачено до» должна быть позже даты активации")
+        return data
+
+
 class SubscriptionInline(admin.StackedInline):
     from apps.billing.models import Subscription as _S
 
     model = _S
+    form = SubscriptionForm
     extra = 0
     max_num = 1
     fields = ("plan", "cycle", "started_at", "paid_until", "status", "note")
@@ -100,14 +122,72 @@ class GrantInline(admin.TabularInline):
         return False
 
 
+class OrganizationForm(forms.ModelForm):
+    credit_adjust = forms.IntegerField(
+        label="Изменить кредиты", required=False,
+        help_text="Любое число: 40 — начислить, −10 — снять с доступного остатка. Пусто — без изменений.")
+    credit_adjust_term = forms.ChoiceField(
+        label="Срок действия", required=False, initial="period",
+        choices=[("period", "До конца текущего периода (как докупка)"), ("forever", "Без срока")])
+    credit_adjust_note = forms.CharField(label="Причина", required=False, max_length=200,
+                                         help_text="Обязательно при изменении: «оплата счёта №…», «компенсация сбоя» и т. п.")
+
+    class Meta:
+        model = Organization
+        fields = "__all__"
+
+    def clean(self):
+        data = super().clean()
+        if data.get("credit_adjust") and not (data.get("credit_adjust_note") or "").strip():
+            self.add_error("credit_adjust_note", "Укажите причину изменения кредитов")
+        if data.get("credit_adjust") and data["credit_adjust"] < 0 and self.instance.pk:
+            from apps.billing.service import balance
+
+            left = balance(self.instance).available
+            if -data["credit_adjust"] > left:
+                self.add_error("credit_adjust", f"Можно снять не больше доступного остатка: {left}")
+        return data
+
+
 @admin.register(Organization)
 class OrganizationAdmin(admin.ModelAdmin):
+    form = OrganizationForm
     list_display = ("name", "status_badge", "risk", "tariff", "credits_left", "pulse_access", "users", "campaigns_n", "candidates_month", "created_at")
     list_filter = ("status", "pulse_access", RiskFilter)
     search_fields = ("name", "memberships__user__email")
     inlines = [SubscriptionInline, MembershipInline, InvitationInline, GrantInline]
     actions = ["topup_100", "topup_250", "topup_500", "topup_1000", "gift_3", "end_trial", "pulse_on", "pulse_off", "suspend", "unsuspend"]
-    readonly_fields = ("created_at", "signup_ip", "signup_source", "risk_text", "expiry_notices")
+    readonly_fields = ("created_at", "signup_ip", "signup_source", "risk_text", "expiry_notices", "credits_summary")
+
+    @admin.display(description="Сейчас")
+    def credits_summary(self, obj):
+        if not obj.pk:
+            return "—"
+        from apps.billing.service import balance
+
+        b = balance(obj)
+        end = f" · период до {b.period_end:%d.%m.%Y}" if b.period_end else " · без срока"
+        return (f"Доступно {b.available} · начислено {b.granted} · использовано {b.used} · в обработке {b.reserved} · "
+                f"выделено вакансиям {b.allocated} · в очереди {b.queued}{end}")
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        n = form.cleaned_data.get("credit_adjust")
+        if not n:
+            return
+        from apps.billing.service import BillingError, adjust, release_org
+
+        note = form.cleaned_data.get("credit_adjust_note", "").strip()
+        try:
+            adjust(obj, n, user=request.user, note=note, until_period_end=form.cleaned_data.get("credit_adjust_term") != "forever")
+        except BillingError as e:
+            self.message_user(request, f"Кредиты не изменены: {e.message}", messages.ERROR)
+            return
+        audit("platform.credits_adjusted", organization=obj, user=request.user, obj=obj, data={"delta": n, "note": note})
+        if n > 0:
+            notify.credits_added(obj, n)
+            release_org(obj)
+        self.message_user(request, f"Кредиты изменены: {n:+d}", messages.SUCCESS)
 
     @admin.display(description="Кредитов доступно")
     def credits_left(self, obj):
@@ -131,6 +211,8 @@ class OrganizationAdmin(admin.ModelAdmin):
         (None, {"fields": ("name", "country", "website")}),
         ("Доступ", {"fields": ("status", "pulse_access"),
                     "description": "Тариф и оплата — в блоке «Подписка» ниже. Пакеты кредитов — действиями в списке компаний."}),
+        ("Кредиты", {"fields": ("credits_summary", "credit_adjust", "credit_adjust_term", "credit_adjust_note"),
+                     "description": "Ручная корректировка баланса. Каждое изменение попадает в журнал кредитов и журнал действий."}),
         ("Данные и письма", {"fields": ("data_retention_days", "closed_at", "ai_enabled", "notify_new_applications", "reply_to_email")}),
         ("Проверка регистрации", {"fields": ("signup_ip", "signup_source", "risk_text")}),
         ("Для администратора", {"fields": ("admin_notes", "expiry_notices", "created_at")}),
@@ -149,6 +231,15 @@ class OrganizationAdmin(admin.ModelAdmin):
         if formset.model is Subscription:
             org = form.instance
             sub = Subscription.objects.filter(organization=org).first()
+            if (not sub or sub.status != Subscription.Status.ACTIVE) and (any(f.has_changed() for f in formset.forms) or bool(formset.deleted_forms)):
+                # подписка завершена или удалена — доступ по ней закрывается сразу
+                from django.utils import timezone as tz
+
+                if org.status == Organization.Status.ACTIVE and (not org.paid_until or org.paid_until > tz.now()):
+                    org.paid_until = tz.now()
+                    org.save(update_fields=["paid_until"])
+                audit("platform.subscription_ended", organization=org, user=request.user, obj=org)
+                self.message_user(request, "Подписка завершена: создание и запуск вакансий закрыты до новой оплаты.", messages.WARNING)
             if sub and sub.status == Subscription.Status.ACTIVE:
                 if org.status != Organization.Status.SUSPENDED:
                     org.status = Organization.Status.ACTIVE
@@ -157,6 +248,9 @@ class OrganizationAdmin(admin.ModelAdmin):
                 from apps.billing.service import ensure_grants
 
                 ensure_grants(org)
+                from apps.billing.service import release_org
+
+                release_org(org)
                 if any(f.has_changed() for f in formset.forms):
                     notify.subscription_activated(org, sub)
                 audit("platform.subscription", organization=org, user=request.user, obj=org,
@@ -187,6 +281,9 @@ class OrganizationAdmin(admin.ModelAdmin):
             topup(org, n, user=request.user, note=f"+{n} кредитов (оформлено вручную)")
             audit("platform.credits_added", organization=org, user=request.user, obj=org, data={"added": n})
             notify.credits_added(org, n)
+            from apps.billing.service import release_org
+
+            release_org(org)
         self.message_user(request, f"Начислено по {n} кредитов: {qs.count()} комп. Действуют до конца текущего периода.", messages.SUCCESS)
 
     @admin.action(description="Начислить пакет: +100 кредитов ($19)")
@@ -215,6 +312,9 @@ class OrganizationAdmin(admin.ModelAdmin):
         for org in qs:
             _grant(org, CreditGrant.Source.MANUAL, 3, tz.now(), None, key=f"gift:{org.pk}:{tz.now().timestamp()}", note="Подарок: 3 анкеты", user=request.user)
             audit("platform.credits_gift", organization=org, user=request.user, obj=org, data={"added": 3})
+            from apps.billing.service import release_org
+
+            release_org(org)
         self.message_user(request, "Подарено по 3 анкеты", messages.SUCCESS)
 
     @admin.action(description="Забрать оставшиеся бесплатные анкеты (повторная регистрация)")

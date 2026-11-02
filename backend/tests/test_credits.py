@@ -139,3 +139,76 @@ class CreditsTest(FullFlowTest):
         plans = APIClient().get("/api/billing/plans").json()
         self.assertEqual([p["code"] for p in plans["plans"]], ["start", "pro", "business"])
         self.assertEqual([p["price_month"] for p in plans["plans"]], [74, 135, 420])
+
+    def test_admin_fixes(self):
+        """Всё, что придётся чинить руками: корректировка, возврат кредита, перезапуск анализа, очередь, отмена подписки."""
+        from django.contrib.admin.sites import site
+
+        from apps.accounts.admin import OrganizationAdmin, OrganizationForm
+        from apps.billing.models import CreditEntry
+        from apps.recruiting.admin import ApplicationAdmin, CampaignAdmin
+
+        self.signup(email="fix@acme.test")
+        org = Organization.objects.get(name="Acme")
+        c = self.make_campaign(kind="single")
+        self.publish(c)
+        token = Campaign.objects.get(pk=c["id"]).public_token
+        for i in range(4):
+            self.run_candidate(token, phone=f"+37529111111{i}", name=f"К {i}")
+        self.assertEqual(Application.objects.filter(credit_state="queued").count(), 1)
+
+        # корректировка без причины не проходит, снять больше остатка нельзя
+        from django.forms.models import model_to_dict
+
+        oa = OrganizationAdmin(Organization, site)
+        req = admin_request()
+        req.user = type("U", (), {"is_superuser": True, "has_perm": lambda *a: True, "pk": None, "is_active": True})()
+        OrganizationForm_ = oa.get_form(req, org)
+        self.assertTrue(issubclass(OrganizationForm_, OrganizationForm))
+        base = {k: v for k, v in model_to_dict(org, fields=OrganizationForm_.base_fields.keys()).items() if v is not None}
+        base.update(credit_adjust=5, credit_adjust_term="period", credit_adjust_note="")
+        self.assertIn("credit_adjust_note", OrganizationForm_(data=base, instance=org).errors)
+        self.assertIn("credit_adjust", OrganizationForm_(data={**base, "credit_adjust": -50, "credit_adjust_note": "x"}, instance=org).errors)
+
+        # +5 кредитов с причиной; лимит вакансии поднят в админке — очередь запускается сама
+        f = OrganizationForm_(data={**base, "credit_adjust_note": "компенсация"}, instance=org)
+        self.assertTrue(f.is_valid(), f.errors)
+        with self.captureOnCommitCallbacks(execute=True):
+            oa.save_model(admin_request(), f.save(commit=False), f, True)
+        self.assertEqual(billing.balance(org).available, 5)
+        camp = Campaign.objects.get(pk=c["id"])
+        ca = CampaignAdmin(Campaign, site)
+        camp.budget_limit = 6
+        with self.captureOnCommitCallbacks(execute=True):
+            ca.save_model(admin_request(), camp, type("F", (), {"changed_data": ["budget_limit"]})(), True)
+        self.assertEqual(Application.objects.filter(credit_state="charged").count(), 4)
+
+        # возврат кредита: анкета остаётся с результатом, кредит снова доступен
+        app = Application.objects.filter(credit_state="charged").first()
+        before = billing.balance(org).available
+        ApplicationAdmin(Application, site).refund_credit(admin_request(), Application.objects.filter(pk=app.pk))
+        app.refresh_from_db()
+        self.assertEqual(app.credit_state, "free")
+        self.assertEqual(billing.balance(org).available, before + 1)
+        self.assertTrue(CreditEntry.objects.filter(application=app, kind="adjust").exists())
+
+        # перезапуск анализа не списывает кредит повторно
+        used = billing.balance(org).used
+        with self.captureOnCommitCallbacks(execute=True):
+            ApplicationAdmin(Application, site).rerun_ai(admin_request(), Application.objects.filter(pk=Application.objects.filter(credit_state="charged").first().pk))
+        self.assertEqual(billing.balance(org).used, used)
+
+        # отмена подписки в админке закрывает доступ
+        start = timezone.now() - timedelta(days=1)
+        sub = Subscription.objects.create(organization=org, plan=Plan.objects.get(code="start"), started_at=start, paid_until=start + timedelta(days=30))
+        Organization.objects.filter(pk=org.pk).update(status="active", paid_until=sub.paid_until)
+        org.refresh_from_db()
+        self.assertTrue(org.can_operate)
+        sub.status = "cancelled"
+        sub.save()
+        fs = type("FS", (), {"model": Subscription, "forms": [type("X", (), {"has_changed": lambda self: True})()], "deleted_forms": [],
+                             "save": lambda self, *a, **k: None})()
+        with mock.patch("django.contrib.admin.ModelAdmin.save_formset"):
+            oa.save_formset(admin_request(), type("F", (), {"instance": org})(), fs, True)
+        org.refresh_from_db()
+        self.assertFalse(org.can_operate)

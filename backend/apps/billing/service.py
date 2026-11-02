@@ -293,6 +293,58 @@ def release_queue(c, limit: int | None = None) -> int:
     return len(ids)
 
 
+def release_org(org) -> int:
+    """Запустить очередь по всем открытым вакансиям компании — после начисления кредитов или нового периода."""
+    from apps.recruiting.models import Application, Campaign
+
+    n = 0
+    ids = Application.objects.filter(campaign__organization=org, credit_state="queued").values_list("campaign_id", flat=True).distinct()
+    for c in Campaign.objects.filter(pk__in=list(ids)).exclude(status=Campaign.Status.CLOSED):
+        try:
+            n += release_queue(c)
+        except Exception:  # noqa: BLE001
+            log.exception("release queue failed for campaign %s", c.pk)
+    return n
+
+
+def adjust(org, amount: int, *, user=None, note: str, until_period_end: bool = True) -> CreditGrant:
+    """Ручная корректировка администратором: плюс — начисление, минус — списание с доступного остатка."""
+    if not amount:
+        raise BillingError("INVALID_AMOUNT", "Укажите количество кредитов")
+    from apps.accounts.models import Organization
+
+    now = timezone.now()
+    with transaction.atomic():
+        Organization.objects.select_for_update().get(pk=org.pk)
+        if amount < 0:
+            left = balance(org, now).available
+            if -amount > left:
+                raise BillingError("INSUFFICIENT_CREDITS", f"Можно снять не больше доступного остатка: {left}")
+        start, end, sub = period(org, now)
+        expires = (end or now + timedelta(days=30)) if until_period_end else None
+        g = _grant(org, CreditGrant.Source.MANUAL, amount, now, expires, key=f"adjust:{org.pk}:{now.timestamp()}", subscription=sub,
+                   note=note, user=user)
+    if g is None:
+        raise BillingError("DUPLICATE", "Корректировка уже проведена")
+    return g
+
+
+def refund(app, *, user=None, note: str = "") -> bool:
+    """Вернуть кредит за анкету (например, анализ оказался некорректным): анкета остаётся проанализированной без списания."""
+    from apps.recruiting.models import Application
+
+    with transaction.atomic():
+        app = Application.objects.select_for_update().select_related("campaign").get(pk=app.pk)
+        if app.credit_state != "charged":
+            return False
+        CreditEntry.objects.create(organization_id=app.campaign.organization_id, grant_id=app.credit_grant_id, campaign_id=app.campaign_id,
+                                   application=app, kind=CreditEntry.Kind.ADJUST, delta=1, key=f"refund:{app.pk}:{timezone.now().timestamp()}",
+                                   note=note or "Кредит возвращён администратором")
+        app.credit_state, app.credit_grant = "free", None
+        app.save(update_fields=["credit_state", "credit_grant"])
+    return True
+
+
 def is_analyzed(app) -> bool:
     return app.credit_state in ("charged", "free", "legacy")
 
@@ -318,6 +370,9 @@ def _alerts(c) -> None:
 
 def tick() -> int:
     """Раз в час: открыть новые месячные периоды у действующих подписок (даже если в кабинет никто не заходил)."""
+    from apps.accounts.models import Organization
+    from apps.recruiting.models import Application
+
     n = 0
     for sub in Subscription.objects.filter(status=Subscription.Status.ACTIVE).select_related("organization"):
         try:
@@ -325,4 +380,12 @@ def tick() -> int:
             n += 1
         except Exception:  # noqa: BLE001
             log.exception("billing tick failed for org %s", sub.organization_id)
+    # страховка: анкеты в очереди, для которых уже есть кредиты и место в лимите вакансии
+    org_ids = Application.objects.filter(credit_state="queued").values_list("campaign__organization_id", flat=True).distinct()
+    for org in Organization.objects.filter(pk__in=list(org_ids)).exclude(status=Organization.Status.SUSPENDED):
+        try:
+            if balance(org).available > 0:
+                release_org(org)
+        except Exception:  # noqa: BLE001
+            log.exception("queue release failed for org %s", org.pk)
     return n

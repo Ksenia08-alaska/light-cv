@@ -16,8 +16,14 @@ class CreditGrantAdmin(admin.ModelAdmin):
     list_filter = ("source",)
     search_fields = ("organization__name",)
 
+    def has_add_permission(self, request):
+        return False  # начисляем через карточку компании («Изменить кредиты») или действия — так запись попадает в журнал
+
     def has_change_permission(self, request, obj=None):
         return False  # начисления не редактируются — только новая корректировка
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(CreditEntry)
@@ -40,4 +46,5 @@ class CreditEntryAdmin(admin.ModelAdmin):
 class CreditRequestAdmin(admin.ModelAdmin):
     list_display = ("created_at", "organization", "kind", "plan_code", "cycle", "amount", "user", "done")
     list_filter = ("kind", "done")
+    search_fields = ("organization__name", "user__email")
     list_editable = ("done",)

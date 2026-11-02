@@ -16,16 +16,77 @@ const fmt = (n: number) => n.toLocaleString('ru-RU');
   </div>
 
   <div class="container">
-    <div class="price__head" data-reveal>
-      <span class="kicker">{d.kicker}</span>
-      <h2 class="h2">{d.title}</h2>
-      <p class="price__lead">{d.lead}</p>
-    </div>
+    <div class="price__top">
+      <div class="price__head" data-reveal>
+        <span class="kicker">{d.kicker}</span>
+        <h2 class="h2">{d.title}</h2>
+        <p class="price__lead">{d.lead}</p>
+        <ul class="price__points">
+          {
+            d.points.map((x) => (
+              <li>
+                <span class="price__tick" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="14" height="14"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                </span>
+                {x}
+              </li>
+            ))
+          }
+        </ul>
+        <div class="price__switch" role="group" aria-label={`${d.month} / ${d.year}`}>
+          <span class="price__thumb" aria-hidden="true"></span>
+          <button type="button" class="on" data-cycle="month">{d.month}</button>
+          <button type="button" data-cycle="year">{d.year} <em>{d.save}</em></button>
+        </div>
+      </div>
 
-    <div class="price__switch" role="group" aria-label={`${d.month} / ${d.year}`} data-reveal>
-      <span class="price__thumb" aria-hidden="true"></span>
-      <button type="button" class="on" data-cycle="month">{d.month}</button>
-      <button type="button" data-cycle="year">{d.year} <em>{d.save}</em></button>
+      <div
+        class="calc"
+        data-reveal
+        data-calc
+        data-plans={JSON.stringify(d.plans.map((p) => ({ name: p.name, month: p.month, year: p.year, credits: p.credits, vacancies: p.vacancies })))}
+        data-tops={JSON.stringify(d.topups.items)}
+        data-t={JSON.stringify(d.calc)}
+      >
+        <div class="calc__glow" aria-hidden="true"></div>
+        <div class="calc__title">
+          <span class="calc__dot" aria-hidden="true"></span>
+          {d.calc.title}
+        </div>
+
+        <label class="calc__row" for="calc-people">
+          <span>{d.calc.people}</span>
+          <output data-out="people">300</output>
+        </label>
+        <input id="calc-people" class="calc__range" type="range" min="50" max="5000" step="50" value="300" data-in="people" />
+
+        <div class="calc__row">
+          <span>{d.calc.jobs}</span>
+          <output data-out="jobs">1</output>
+        </div>
+        <div class="calc__jobs" role="radiogroup" aria-label={d.calc.jobs}>
+          {[1, 2, 4, 8, 9].map((n, i) => (
+            <button type="button" role="radio" aria-checked={i === 0 ? 'true' : 'false'} class:list={{ on: i === 0 }} data-jobs={n}>
+              {n === 9 ? '8+' : n}
+            </button>
+          ))}
+        </div>
+
+        <div class="calc__res" aria-live="polite">
+          <div class="calc__best">
+            <span data-r="label">{d.calc.best}</span>
+            <b data-r="plan">START</b>
+            <small data-r="extra"></small>
+          </div>
+          <div class="calc__sum">
+            <b><span class="cur">$</span><span data-r="price">74</span></b>
+            <span data-r="per">{d.calc.monthTotal}</span>
+          </div>
+          <p class="calc__unit" data-r="unit"></p>
+          <a class="btn calc__cta" data-r="cta" href={`${APP_URL}/signup`}>{d.calc.cta.replace('{plan}', 'START')}</a>
+        </div>
+        <span hidden data-tg={TELEGRAM_URL} data-signup={`${APP_URL}/signup`}></span>
+      </div>
     </div>
 
     <a class="free" href={`${APP_URL}/signup`} data-reveal>
@@ -40,8 +101,9 @@ const fmt = (n: number) => n.toLocaleString('ru-RU');
     <div class="cards">
       {
         d.plans.map((p, i) => (
-          <article class:list={['card-p', { 'card-p--hot': !!p.hot }]} data-reveal style={`--d:${i * 90}ms`}>
+          <article class:list={['card-p', { 'card-p--hot': !!p.hot }]} data-reveal data-plan={p.name} style={`--d:${i * 90}ms`}>
             {p.hot && <span class="card-p__ribbon">{p.hot}</span>}
+            <span class="card-p__match">{d.calc.match}</span>
             <div class="card-p__name">{p.name}</div>
             <p class="card-p__for">{p.for}</p>
             <div class="card-p__price">
@@ -132,9 +194,13 @@ const fmt = (n: number) => n.toLocaleString('ru-RU');
     const tween = (el: HTMLElement, to: number) => {
       const from = parseFloat(el.textContent || '0');
       const show = (v: number) => (el.textContent = to % 1 ? v.toFixed(2) : String(Math.round(v)));
+      if (Math.abs(from - to) < 0.001) return show(to);
       if (reduce) return show(to);
       const t0 = performance.now();
+      const id = (Number(el.dataset.tw || 0) + 1).toString();
+      el.dataset.tw = id;
       const step = (now: number) => {
+        if (el.dataset.tw !== id) return;
         const k = Math.min(1, (now - t0) / 550);
         show(from + (to - from) * (1 - Math.pow(1 - k, 3)));
         if (k < 1) requestAnimationFrame(step);
@@ -150,7 +216,101 @@ const fmt = (n: number) => n.toLocaleString('ru-RU');
         el.textContent = tpl.replace(/[\d.]+/, v);
       });
     };
-    btns.forEach((b) => b.addEventListener('click', () => set(b.dataset.cycle || 'month')));
+    btns.forEach((b) =>
+      b.addEventListener('click', () => {
+        set(b.dataset.cycle || 'month');
+        calc();
+      }),
+    );
+
+    // ---- подбор тарифа ----
+    const box = root.querySelector<HTMLElement>('[data-calc]');
+    type P = { name: string; month: number; year: number; credits: number; vacancies: number };
+    const plans: P[] = box ? JSON.parse(box.dataset.plans || '[]') : [];
+    const tops: [number, number][] = box ? JSON.parse(box.dataset.tops || '[]') : [];
+    const T = box ? JSON.parse(box.dataset.t || '{}') : {};
+    const links = box?.querySelector<HTMLElement>('[data-tg]');
+    const range = box?.querySelector<HTMLInputElement>('[data-in="people"]');
+    const jobBtns = box ? Array.from(box.querySelectorAll<HTMLButtonElement>('[data-jobs]')) : [];
+    const q = (k: string) => box?.querySelector<HTMLElement>(`[data-r="${k}"]`);
+    const out = (k: string) => box?.querySelector<HTMLElement>(`[data-out="${k}"]`);
+    const cards = Array.from(root.querySelectorAll<HTMLElement>('.card-p'));
+    let jobs = 1;
+
+    // самая дешёвая докупка, покрывающая need (пакеты можно повторять)
+    const topupCost = (need: number) => {
+      if (need <= 0) return { cost: 0, amount: 0 };
+      const unit = 50;
+      const n = Math.ceil(need / unit);
+      const best: { cost: number; amount: number }[] = Array(n + 1).fill(null);
+      best[0] = { cost: 0, amount: 0 };
+      for (let i = 1; i <= n; i++) {
+        let b = { cost: Infinity, amount: 0 };
+        for (const [amt, price] of tops) {
+          const prev = best[Math.max(0, i - amt / unit)];
+          if (prev.cost + price < b.cost) b = { cost: prev.cost + price, amount: prev.amount + amt };
+        }
+        best[i] = b;
+      }
+      return best[n];
+    };
+
+    const calc = () => {
+      if (!box || !range) return;
+      const people = Number(range.value);
+      const pct = ((people - Number(range.min)) / (Number(range.max) - Number(range.min))) * 100;
+      range.style.setProperty('--fill', `${pct}%`);
+      out('people')!.textContent = people.toLocaleString('ru-RU') + (people >= Number(range.max) ? '+' : '');
+      out('jobs')!.textContent = jobs > 8 ? '8+' : String(jobs);
+      const year = root.dataset.cycle === 'year';
+
+      let pick: { p: P; extra: number; amount: number; total: number } | null = null;
+      if (jobs <= 8 && people < Number(range.max)) {
+        for (const p of plans) {
+          // докупка — не больше объёма самого тарифа, иначе честнее перейти на тариф выше
+          if (p.vacancies < jobs || people - p.credits > p.credits) continue;
+          const base = year ? p.year / 12 : p.month;
+          const t = topupCost(people - p.credits);
+          const total = base + t.cost;
+          if (!pick || total < pick.total - 0.001) pick = { p, extra: t.cost, amount: t.amount, total };
+        }
+      }
+      cards.forEach((c) => c.classList.toggle('card-p--match', !!pick && c.dataset.plan === pick.p.name));
+      box.classList.toggle('calc--custom', !pick);
+      const cta = q('cta') as HTMLAnchorElement;
+      if (!pick) {
+        q('label')!.textContent = T.custom;
+        q('plan')!.textContent = '—';
+        q('extra')!.textContent = T.customText;
+        q('unit')!.textContent = '';
+        cta.textContent = T.customCta;
+        cta.href = links?.dataset.tg || '#';
+        cta.target = '_blank';
+        cta.rel = 'noopener';
+        return;
+      }
+      q('label')!.textContent = T.best;
+      q('plan')!.textContent = pick.p.name;
+      q('extra')!.textContent = pick.amount ? `${T.plus} ${pick.amount.toLocaleString('ru-RU')} — $${pick.extra}` : '';
+      tween(q('price')!, Math.round(pick.total * 100) / 100);
+      q('per')!.textContent = T.monthTotal;
+      q('unit')!.textContent = T.perCandidate.replace('{p}', (pick.total / people).toFixed(2));
+      cta.textContent = T.cta.replace('{plan}', pick.p.name);
+      cta.href = links?.dataset.signup || '#';
+      cta.removeAttribute('target');
+    };
+    range?.addEventListener('input', calc);
+    jobBtns.forEach((b) =>
+      b.addEventListener('click', () => {
+        jobs = Number(b.dataset.jobs);
+        jobBtns.forEach((x) => {
+          x.classList.toggle('on', x === b);
+          x.setAttribute('aria-checked', x === b ? 'true' : 'false');
+        });
+        calc();
+      }),
+    );
+    calc();
     // подсветка за курсором на карточках
     root.querySelectorAll<HTMLElement>('.card-p').forEach((c) =>
       c.addEventListener('pointermove', (e) => {
@@ -210,20 +370,267 @@ const fmt = (n: number) => n.toLocaleString('ru-RU');
     -webkit-mask-image: radial-gradient(60% 50% at 50% 40%, #000, transparent 75%);
     mask-image: radial-gradient(60% 50% at 50% 40%, #000, transparent 75%);
   }
-  .price__head {
-    max-width: 48rem;
-    margin: 0 auto;
-    text-align: center;
+  .price__top {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: clamp(2rem, 5vw, 4.5rem);
+    align-items: center;
   }
-  .price__head .kicker {
-    justify-content: center;
+  .price__head .h2 {
+    font-size: clamp(2.1rem, 4.4vw, 3.6rem);
   }
   .price__lead {
-    margin: 1rem auto 0;
-    max-width: 40rem;
+    margin: 1.1rem 0 0;
+    max-width: 34rem;
     font-size: 1.06rem;
     line-height: 1.6;
     color: rgba(255, 255, 255, 0.72);
+  }
+  .price__points {
+    list-style: none;
+    margin: 1.4rem 0 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+  }
+  .price__points li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: rgba(255, 255, 255, 0.86);
+    font-size: 0.98rem;
+  }
+  .price__tick {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 8px;
+    color: var(--navy-900);
+    background: linear-gradient(135deg, var(--blue-400), var(--yellow-400));
+  }
+
+  /* ---- подбор тарифа ---- */
+  .calc {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: grid;
+    gap: 12px;
+    padding: clamp(20px, 2.6vw, 30px);
+    border-radius: 28px;
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.025));
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 40px 90px -40px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+  }
+  .calc__glow {
+    position: absolute;
+    z-index: -1;
+    width: 340px;
+    height: 340px;
+    right: -120px;
+    top: -140px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(14, 165, 240, 0.35), transparent 65%);
+    animation: porb 10s ease-in-out infinite alternate;
+  }
+  .calc__title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    margin-bottom: 4px;
+  }
+  .calc__dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.6);
+    animation: cdot 2s infinite;
+  }
+  @keyframes cdot {
+    70% {
+      box-shadow: 0 0 0 10px rgba(34, 197, 94, 0);
+    }
+    100% {
+      box-shadow: 0 0 0 0 rgba(34, 197, 94, 0);
+    }
+  }
+  .calc__row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 0.92rem;
+    margin-top: 6px;
+  }
+  .calc__row output {
+    font-family: var(--font-display);
+    font-size: 1.35rem;
+    color: #fff;
+    font-variant-numeric: tabular-nums;
+  }
+  .calc__range {
+    --fill: 5%;
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 8px;
+    margin: 6px 0 4px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--blue-500), var(--yellow-400)) 0 / var(--fill) 100% no-repeat, rgba(255, 255, 255, 0.12);
+    cursor: pointer;
+    touch-action: pan-y;
+  }
+  .calc__range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #fff;
+    border: 5px solid var(--blue-500);
+    box-shadow: 0 6px 18px rgba(14, 165, 240, 0.5);
+    transition: transform 0.2s;
+  }
+  .calc__range::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    border: 5px solid var(--blue-500);
+  }
+  .calc__range:active::-webkit-slider-thumb {
+    transform: scale(1.15);
+  }
+  .calc__range:focus-visible {
+    outline: 2px solid var(--blue-400);
+    outline-offset: 6px;
+  }
+  .calc__jobs {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .calc__jobs button {
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: rgba(255, 255, 255, 0.8);
+    font: inherit;
+    font-weight: 700;
+    padding: 10px 0;
+    min-height: 44px;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: background 0.25s, color 0.25s, border-color 0.25s;
+  }
+  .calc__jobs button:hover {
+    border-color: rgba(255, 255, 255, 0.35);
+  }
+  .calc__jobs button.on {
+    background: #fff;
+    color: var(--navy-900);
+    border-color: #fff;
+  }
+  .calc__res {
+    margin-top: 10px;
+    padding: 18px;
+    border-radius: 20px;
+    background: rgba(5, 12, 30, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 6px 14px;
+  }
+  .calc__best {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .calc__best span {
+    font-size: 0.78rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.55);
+  }
+  .calc__best b {
+    font-family: var(--font-display);
+    font-size: 1.6rem;
+    letter-spacing: 0.04em;
+    color: var(--blue-300);
+  }
+  .calc__best small {
+    color: var(--yellow-300);
+    font-size: 0.85rem;
+    min-height: 1.2em;
+  }
+  .calc__sum {
+    text-align: right;
+    display: grid;
+  }
+  .calc__sum b {
+    font-family: var(--font-display);
+    font-size: clamp(2rem, 3.4vw, 2.6rem);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .calc__sum .cur {
+    font-size: 0.6em;
+    color: rgba(255, 255, 255, 0.7);
+    margin-right: 2px;
+  }
+  .calc__sum > span {
+    font-size: 0.82rem;
+    color: rgba(255, 255, 255, 0.55);
+  }
+  .calc__unit {
+    grid-column: 1 / -1;
+    margin: 4px 0 0;
+    font-size: 0.86rem;
+    color: rgba(255, 255, 255, 0.6);
+  }
+  .calc__cta {
+    grid-column: 1 / -1;
+    justify-content: center;
+    margin-top: 8px;
+  }
+  .calc--custom .calc__sum {
+    display: none;
+  }
+  .calc--custom .calc__best small {
+    color: rgba(255, 255, 255, 0.7);
+  }
+
+  .card-p__match {
+    position: absolute;
+    top: -12px;
+    left: 22px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: #22c55e;
+    color: #04210f;
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    opacity: 0;
+    transform: translateY(6px) scale(0.9);
+    transition: opacity 0.35s, transform 0.35s var(--ease);
+    pointer-events: none;
+  }
+  .card-p--match .card-p__match {
+    opacity: 1;
+    transform: none;
+  }
+  .card-p--match {
+    border-color: rgba(34, 197, 94, 0.6);
+    box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.35), 0 30px 70px -40px rgba(34, 197, 94, 0.55);
   }
 
   .price__switch {
@@ -231,7 +638,7 @@ const fmt = (n: number) => n.toLocaleString('ru-RU');
     display: grid;
     grid-template-columns: 1fr 1fr;
     width: min(340px, 100%);
-    margin: clamp(1.6rem, 4vw, 2.4rem) auto 0;
+    margin: clamp(1.4rem, 3vw, 2rem) 0 0;
     padding: 5px;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.06);
@@ -281,8 +688,7 @@ const fmt = (n: number) => n.toLocaleString('ru-RU');
     display: flex;
     align-items: center;
     gap: 16px;
-    max-width: 900px;
-    margin: clamp(1.4rem, 3vw, 2rem) auto 0;
+    margin: clamp(2rem, 4vw, 3rem) 0 0;
     padding: 14px 18px;
     border-radius: 18px;
     border: 1px dashed rgba(247, 201, 72, 0.45);
@@ -571,6 +977,12 @@ const fmt = (n: number) => n.toLocaleString('ru-RU');
   }
 
   @media (max-width: 980px) {
+    .price__top {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .calc {
+      width: 100%;
+    }
     .cards {
       grid-template-columns: minmax(0, 1fr);
       max-width: 520px;
@@ -584,6 +996,18 @@ const fmt = (n: number) => n.toLocaleString('ru-RU');
     }
   }
   @media (max-width: 560px) {
+    .price__switch {
+      width: 100%;
+    }
+    .calc__res {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .calc__sum {
+      text-align: left;
+    }
+    .price__points li {
+      font-size: 0.93rem;
+    }
     .free {
       flex-wrap: wrap;
     }
@@ -596,6 +1020,8 @@ const fmt = (n: number) => n.toLocaleString('ru-RU');
   }
   @media (prefers-reduced-motion: reduce) {
     .price__orb,
+    .calc__glow,
+    .calc__dot,
     .card-p--hot::before {
       animation: none;
     }
