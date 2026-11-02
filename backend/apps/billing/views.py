@@ -61,29 +61,70 @@ def ledger(request):
     } for e in rows])
 
 
+def _clean_contact(method: str, value: str) -> str:
+    """Проверяем контакт, чтобы команде было по чему связаться для оплаты."""
+    import re
+
+    from django.core.validators import validate_email
+    from django.core.exceptions import ValidationError as DjValidationError
+
+    value = (value or "").strip()[:120]
+    if method == "email":
+        try:
+            validate_email(value)
+        except DjValidationError:
+            raise ValidationError({"contact": "Укажите почту в формате name@company.com"})
+        return value
+    if method == "phone":
+        digits = re.sub(r"\D", "", value)
+        if not 7 <= len(digits) <= 15:
+            raise ValidationError({"contact": "Укажите номер телефона с кодом страны, например +375 29 123-45-67"})
+        return value
+    if method == "telegram":
+        if re.fullmatch(r"[+\d\s().-]{7,20}", value) and 7 <= len(re.sub(r"\D", "", value)) <= 15:
+            return value  # номер, привязанный к Telegram
+        v = re.sub(r"^(https?://)?(t\.me/|telegram\.me/)", "", value).lstrip("@")
+        if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{3,31}", v):
+            return "@" + v
+        raise ValidationError({"contact": "Укажите ник в Telegram (например, @company_hr) или номер телефона"})
+    raise ValidationError({"contact_method": "Выберите, как с вами связаться"})
+
+
 @api_view(["POST"])
 @permission_classes([HasOrg])
 def request_payment(request):
-    """Заявка на тариф или докупку. Оплата пока вручную — заявку получает команда Light CV."""
+    """Заявка на тариф или докупку. Оплата пока вручную — заявку получает команда Light CV, клиент — подтверждение."""
+    from django.core.cache import cache
+
     require(request, "manage_org")
+    key = f"billing-req:{request.org.pk}"
+    if cache.get(key, 0) >= 10:
+        raise ValidationError({"detail": "Слишком много заявок подряд. Мы уже получили ваши заявки и свяжемся с вами."})
+    method = str(request.data.get("contact_method") or "")
+    contact = _clean_contact(method, str(request.data.get("contact") or ""))
+    comment = str(request.data.get("comment") or "").strip()[:600]
     kind = request.data.get("kind")
     if kind == "plan":
         code, cycle = str(request.data.get("plan", "")), str(request.data.get("cycle", "month"))
         p = Plan.objects.filter(code=code, is_public=True, is_trial=False).first()
         if not p or cycle not in ("month", "year"):
             raise ValidationError({"detail": "Выберите тариф"})
-        text = f"тариф {p.name}, {'за год' if cycle == 'year' else 'помесячно'}"
-        CreditRequest.objects.create(organization=request.org, user=request.user, kind="plan", plan_code=code, cycle=cycle)
+        price = (p.price_year_cents if cycle == "year" else p.price_month_cents) / 100
+        text = f"тариф {p.name}, {'за год' if cycle == 'year' else 'помесячно'} — ${price:g}"
+        CreditRequest.objects.create(organization=request.org, user=request.user, kind="plan", plan_code=code, cycle=cycle,
+                                     contact_method=method, contact=contact, comment=comment)
     elif kind == "topup":
         n = int(request.data.get("amount") or 0)
         if n not in service.TOPUPS:
             raise ValidationError({"detail": "Выберите пакет"})
-        text = f"докупка +{n} кредитов (${service.TOPUPS[n] / 100:g})"
-        CreditRequest.objects.create(organization=request.org, user=request.user, kind="topup", amount=n)
+        text = f"докупка +{n} кредитов — ${service.TOPUPS[n] / 100:g}"
+        CreditRequest.objects.create(organization=request.org, user=request.user, kind="topup", amount=n,
+                                     contact_method=method, contact=contact, comment=comment)
     else:
         raise ValidationError({"detail": "Неизвестная заявка"})
+    cache.set(key, cache.get(key, 0) + 1, 3600)
     from apps.recruiting.services import notify
 
-    notify.credit_request(request.org, request.user, text)
-    audit("billing.requested", organization=request.org, user=request.user, data={"text": text}, request=request)
+    notify.credit_request(request.org, request.user, text, method=method, contact=contact, comment=comment)
+    audit("billing.requested", organization=request.org, user=request.user, data={"text": text, "contact": contact}, request=request)
     return Response({"ok": True})

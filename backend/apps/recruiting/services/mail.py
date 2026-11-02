@@ -77,6 +77,16 @@ def from_header(name: str | None) -> str:
     return f'"{clean}" <{addr}>' 
 
 
+def _headers() -> dict:
+    """Message-ID с доменом отправителя (а не случайным именем контейнера) и пометка автоматического письма —
+    почтовые сервисы реже считают такие письма спамом."""
+    from email.utils import make_msgid, parseaddr
+
+    _, addr = parseaddr(settings.DEFAULT_FROM_EMAIL)
+    domain = addr.rsplit("@", 1)[-1] if "@" in addr else "lightcv"
+    return {"Message-ID": make_msgid(domain=domain), "Auto-Submitted": "auto-generated", "X-Auto-Response-Suppress": "All"}
+
+
 def send(subject: str, to, *, title: str, lines: list[str], button: tuple[str, str] | None = None,
          lang: str = "ru", note: str = "", reply_to: str | None = None, from_name: str | None = None, footer: str | None = None) -> bool:
     recipients = _recipients(to)
@@ -85,7 +95,8 @@ def send(subject: str, to, *, title: str, lines: list[str], button: tuple[str, s
     text, body = render(title, lines, button, lang, note, footer)
     try:
         for rcpt in recipients:  # по одному письму на адрес — получатели не видят друг друга
-            msg = EmailMultiAlternatives(subject, text, from_header(from_name), [rcpt], reply_to=[reply_to] if reply_to else None)
+            msg = EmailMultiAlternatives(subject, text, from_header(from_name), [rcpt], reply_to=[reply_to] if reply_to else None,
+                                         headers=_headers())
             msg.attach_alternative(body, "text/html")
             msg.send(fail_silently=False)
         return True

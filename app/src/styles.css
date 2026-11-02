@@ -1892,3 +1892,16 @@ details.more[open] > summary::before { content: '▾'; }
 .cw-chip.out { background: #fee2e2; color: #b91c1c; }
 .sidebar__org .cw b { display: inline; overflow: visible; text-overflow: clip; font-size: 17px; flex: none; }
 .sidebar__org .cw__label { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* заявка на оплату */
+.rq-what {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--blue-50, #eef7ff);
+  border: 1px solid var(--line, #dfe5f0);
+}
+.rq-what b {
+  font-size: 1.02rem;
+}

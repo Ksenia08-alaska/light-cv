@@ -6,7 +6,8 @@ import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { fmtDate } from '../../lib/format';
-import { Alert, Bar, ErrorBox, Loading, Seg, useToast } from '../../components/ui';
+import { Alert, Bar, ErrorBox, Field, Loading, Modal, Seg, useToast } from '../../components/ui';
+import { ApiError } from '../../lib/api';
 
 type Bal = { granted: number; used: number; reserved: number; available: number; allocated: number; free: number; expiring: number; queued: number; period_start: string; period_end: string | null };
 type Billing = {
@@ -19,22 +20,114 @@ type Billing = {
 
 const money = (v: number) => `$${v % 1 ? v.toFixed(2) : v}`;
 
-/** Заявка на тариф или пакет: оплата пока по счёту, заявку получает команда Light CV. */
-function useRequest() {
+type ReqItem = { kind: 'plan'; plan: string; cycle: 'month' | 'year'; label: string } | { kind: 'topup'; amount: number; label: string };
+type Method = 'telegram' | 'phone' | 'email';
+const CONTACT_KEY = 'lcv.payContact';
+
+function loadContact(): { method: Method; contact: string } | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(CONTACT_KEY) || 'null');
+    return v && ['telegram', 'phone', 'email'].includes(v.method) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Заявка на тариф или пакет: оплата пока по счёту — спрашиваем, как связаться, заявку получает команда Light CV. */
+function RequestDialog({ item, onClose, onSent }: { item: ReqItem | null; onClose: () => void; onSent: () => void }) {
   const { t } = useI18n();
+  const { me } = useAuth();
   const toast = useToast();
-  return useMutation({
+  const saved = loadContact();
+  const [method, setMethod] = useState<Method>(saved?.method || 'telegram');
+  const [contact, setContact] = useState(saved?.contact || '');
+  const [comment, setComment] = useState('');
+  const [err, setErr] = useState<string | undefined>();
+  const req = useMutation({
     mutationFn: (body: Record<string, unknown>) => api('billing/request', { method: 'POST', body }),
-    onSuccess: () => toast(t('bl.requested')),
-    onError: (e: any) => toast(e.message, 'error'),
   });
+  if (!item) return null;
+  const pick = (m: Method) => {
+    setMethod(m);
+    setErr(undefined);
+    if (m === 'email' && !contact.includes('@')) setContact(me?.user.email || '');
+    else if (m !== 'email' && contact === me?.user.email) setContact('');
+  };
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!contact.trim()) return setErr(t('rq.required'));
+    const { label, ...rest } = item;
+    req.mutate(
+      { ...rest, contact_method: method, contact: contact.trim(), comment: comment.trim() },
+      {
+        onSuccess: () => {
+          try {
+            localStorage.setItem(CONTACT_KEY, JSON.stringify({ method, contact: contact.trim() }));
+          } catch {
+            /* хранилище недоступно — не страшно */
+          }
+          toast(t('bl.requested'));
+          onSent();
+          onClose();
+        },
+        onError: (e: any) => {
+          const f = e instanceof ApiError ? e.fieldError('contact') || e.fieldError('contact_method') : undefined;
+          if (f) setErr(f);
+          else toast(e.message, 'error');
+        },
+      },
+    );
+  };
+  return (
+    <Modal open onClose={onClose} title={t('rq.title')} width={480}>
+      <form className="stack" style={{ gap: 14 }} onSubmit={submit}>
+        <div className="rq-what">
+          <span className="tiny muted">{t('rq.what')}</span>
+          <b>{item.label}</b>
+        </div>
+        <Field label={t('rq.how')} error={err}>
+          <Seg value={method} onChange={pick} options={(['telegram', 'phone', 'email'] as Method[]).map((m) => ({ value: m, label: t(`rq.${m}`) }))} />
+          <input
+            className="input"
+            style={{ marginTop: 8 }}
+            value={contact}
+            onChange={(e) => {
+              setContact(e.target.value);
+              setErr(undefined);
+            }}
+            placeholder={t(`rq.ph.${method}`)}
+            type={method === 'email' ? 'email' : method === 'phone' ? 'tel' : 'text'}
+            inputMode={method === 'phone' ? 'tel' : method === 'email' ? 'email' : 'text'}
+            autoComplete={method === 'email' ? 'email' : method === 'phone' ? 'tel' : 'off'}
+            maxLength={120}
+            autoFocus
+            aria-invalid={!!err}
+          />
+        </Field>
+        <Field label={t('rq.comment')} hint={t('rq.commentHint')}>
+          <textarea className="input" rows={3} maxLength={600} value={comment} onChange={(e) => setComment(e.target.value)} />
+        </Field>
+        <p className="tiny muted" style={{ margin: 0 }}>
+          {t('rq.note')}
+        </p>
+        <div className="row" style={{ gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+          <button type="button" className="btn secondary" onClick={onClose}>
+            {t('rq.cancel')}
+          </button>
+          <button className="btn" disabled={req.isPending}>
+            {t('rq.send')}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
 }
 
 export function Packages({ compact = false }: { compact?: boolean }) {
   const { t, lang } = useI18n();
   const { me } = useAuth();
   const q = useQuery({ queryKey: ['billing-plans'], queryFn: () => api<any>('billing/plans', { auth: false }) });
-  const req = useRequest();
+  const [item, setItem] = useState<ReqItem | null>(null);
   const [sent, setSent] = useState<number | null>(null);
   const end = me?.organization?.billing?.balance.period_end;
   if (!q.data) return null;
@@ -49,8 +142,8 @@ export function Packages({ compact = false }: { compact?: boolean }) {
             <span className="tiny muted">{t('bl.perAnalysis', { p: (p.price / p.credits).toFixed(3) })}</span>
             <button
               className={`btn sm ${p.credits === 500 ? '' : 'secondary'}`}
-              disabled={req.isPending || sent === p.credits}
-              onClick={() => req.mutate({ kind: 'topup', amount: p.credits }, { onSuccess: () => setSent(p.credits) })}
+              disabled={sent === p.credits}
+              onClick={() => setItem({ kind: 'topup', amount: p.credits, label: t('rq.topupLabel', { n: p.credits, price: money(p.price) }) })}
             >
               {sent === p.credits ? '✓' : t('bl.request')}
             </button>
@@ -60,6 +153,7 @@ export function Packages({ compact = false }: { compact?: boolean }) {
       <p className="tiny muted" style={{ margin: 0 }}>
         {t('bl.topupNote', { d: end ? ` (${fmtDate(end, lang)})` : '' })} {t('bl.manual')}
       </p>
+      <RequestDialog item={item} onClose={() => setItem(null)} onSent={() => item?.kind === 'topup' && setSent(item.amount)} />
     </div>
   );
 }
@@ -111,7 +205,7 @@ export function PlanCards() {
   const { me } = useAuth();
   const q = useQuery({ queryKey: ['billing-plans'], queryFn: () => api<any>('billing/plans', { auth: false }) });
   const [cycle, setCycle] = useState<'month' | 'year'>('month');
-  const req = useRequest();
+  const [item, setItem] = useState<ReqItem | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const current = me?.organization?.billing?.subscription ? me.organization.billing.plan.code : null;
   if (!q.data) return null;
@@ -145,8 +239,15 @@ export function PlanCards() {
               ) : (
                 <button
                   className={`btn sm ${p.code === 'pro' ? '' : 'secondary'}`}
-                  disabled={req.isPending || sent === p.code + cycle}
-                  onClick={() => req.mutate({ kind: 'plan', plan: p.code, cycle }, { onSuccess: () => setSent(p.code + cycle) })}
+                  disabled={sent === p.code + cycle}
+                  onClick={() =>
+                    setItem({
+                      kind: 'plan',
+                      plan: p.code,
+                      cycle,
+                      label: t('rq.planLabel', { name: p.name, cycle: cycle === 'year' ? t('bl.year').toLowerCase() : t('bl.month').toLowerCase(), price: money(price) }),
+                    })
+                  }
                 >
                   {sent === p.code + cycle ? '✓' : t('bl.choose')}
                 </button>
@@ -159,6 +260,7 @@ export function PlanCards() {
         {cycle === 'year' ? `${t('bl.yearNote')} ` : ''}
         {t('bl.manual')}
       </p>
+      <RequestDialog item={item} onClose={() => setItem(null)} onSent={() => item?.kind === 'plan' && setSent(item.plan + item.cycle)} />
     </div>
   );
 }

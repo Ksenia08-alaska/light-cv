@@ -263,13 +263,48 @@ def budget_alert(campaign, level: int, b: dict):
     send_later(title, _owners(org), title=title, lines=lines, button=("Открыть вакансию", _app_link(f"/app/campaigns/{campaign.pk}")))
 
 
-def credit_request(org, user, text: str):
+CONTACT_LABEL = {"telegram": "Telegram", "phone": "Телефон", "email": "Почта"}
+
+
+def _contact_link(method: str, contact: str) -> str:
+    import re
+
+    digits = re.sub(r"\D", "", contact)
+    if method == "telegram":
+        return f"https://t.me/{contact[1:]}" if contact.startswith("@") else f"https://t.me/+{digits}"
+    if method == "phone":
+        return f"tel:+{digits}"
+    return f"mailto:{contact}"
+
+
+def credit_request(org, user, text: str, *, method: str = "", contact: str = "", comment: str = ""):
+    how = f"{CONTACT_LABEL.get(method, method)}: {contact}" if contact else ""
     _platform(
-        f"Light CV: заявка — {org.name}: {text}",
+        f"Заявка на оплату: {org.name} — {text}",
         title=f"{org.name}: {text}",
-        lines=[f"Кто: {user.full_name} <{user.email}>", "Оформите подписку или пакет в админке: Компания → Подписка / действия «Начислить пакет»."],
+        lines=[f"Связаться для оплаты — {how}" if how else "",
+               f"Ссылка: {_contact_link(method, contact)}" if contact else "",
+               f"Отправил(а): {user.full_name} <{user.email}>",
+               f"Реквизиты / комментарий: {comment}" if comment else "",
+               "После оплаты подключите тариф в админке: Компания → блок «Подписка» (или действие «Начислить пакет»)."],
         button=("Открыть компанию в админке", _admin_link(f"accounts/organization/{org.pk}/change/")),
         reply_to=user.email,
+        footer="Заявка из кабинета Light CV. «Ответить» — письмо уйдёт клиенту.",
+    )
+    # клиенту — подтверждение, что заявка дошла и как с ним свяжутся
+    ru = getattr(user, "language", "ru") != "en"
+    send_later(
+        "Заявка получена — Light CV" if ru else "Request received — Light CV",
+        [user.email],
+        lang="ru" if ru else "en",
+        title="Заявка получена" if ru else "Request received",
+        lines=([f"Вы запросили: {text}.", f"Мы свяжемся с вами для оплаты в течение рабочего дня — {how}." if how else
+                "Мы свяжемся с вами для оплаты в течение рабочего дня.",
+                "После оплаты тариф или кредиты подключатся сразу, мы пришлём письмо."] if ru else
+               [f"You requested: {text}.", f"We’ll contact you about payment within one business day — {how}." if how else
+                "We’ll contact you about payment within one business day.",
+                "Once paid, the plan or credits are activated right away and we’ll email you."]),
+        button=("Подписка и кредиты" if ru else "Plan & credits", _app_link("/app/billing")),
     )
 
 

@@ -44,7 +44,9 @@ class CreditEntryAdmin(admin.ModelAdmin):
 
 @admin.register(CreditRequest)
 class CreditRequestAdmin(admin.ModelAdmin):
-    list_display = ("created_at", "organization", "kind", "plan_code", "cycle", "amount", "user", "done")
-    list_filter = ("kind", "done")
-    search_fields = ("organization__name", "user__email")
+    list_display = ("created_at", "organization", "kind", "plan_code", "cycle", "amount", "contact_method", "contact", "user", "done")
+    list_filter = ("done", "kind", "contact_method")
+    search_fields = ("organization__name", "user__email", "contact")
+    readonly_fields = ("organization", "user", "kind", "plan_code", "cycle", "amount", "contact_method", "contact", "comment", "created_at")
+    fields = readonly_fields + ("done",)
     list_editable = ("done",)

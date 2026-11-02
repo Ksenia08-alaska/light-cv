@@ -178,7 +178,11 @@ EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
 EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", False)
-DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Light CV <no-reply@localhost>")
+# Отправитель: если DEFAULT_FROM_EMAIL не задан или без имени — берём адрес почтового ящика (EMAIL_HOST_USER)
+# и имя «Light CV». Gmail всё равно подставляет адрес авторизованного ящика, поэтому они должны совпадать.
+_from = env("DEFAULT_FROM_EMAIL", "").strip() or EMAIL_HOST_USER or "no-reply@localhost"
+DEFAULT_FROM_EMAIL = _from if "<" in _from else f'{env("EMAIL_FROM_NAME", "Light CV")} <{_from}>'
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
 PLATFORM_NOTIFY_EMAILS = env_list("PLATFORM_NOTIFY_EMAILS", "")
 
 # --- Фоновые задачи ---

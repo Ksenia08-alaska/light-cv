@@ -110,6 +110,10 @@ class CreditRequest(models.Model):
     plan_code = models.CharField(max_length=20, blank=True)
     cycle = models.CharField(max_length=5, blank=True)
     amount = models.PositiveIntegerField(default=0)
+    contact_method = models.CharField("Связаться через", max_length=10, blank=True,
+                                      choices=[("telegram", "Telegram"), ("phone", "Телефон"), ("email", "Почта")])
+    contact = models.CharField("Контакт", max_length=120, blank=True)
+    comment = models.CharField("Реквизиты / комментарий", max_length=600, blank=True)
     done = models.BooleanField("Обработана", default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 

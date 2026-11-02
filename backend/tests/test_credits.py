@@ -65,7 +65,7 @@ class CreditsTest(FullFlowTest):
         # заявка на докупку уходит команде
         mail.outbox.clear()
         with self.captureOnCommitCallbacks(execute=True):
-            self.assertEqual(self.api.post("/api/billing/request", {"kind": "topup", "amount": 100}, format="json").status_code, 200)
+            self.assertEqual(self.api.post("/api/billing/request", {"kind": "topup", "amount": 100, "contact_method": "telegram", "contact": "@acme_hr"}, format="json").status_code, 200)
         self.assertTrue(any("+100" in m.subject for m in mail.outbox if "team@lightcv.test" in m.to))
 
         # администратор начислил пакет → клиент поднимает лимит → анкета из очереди анализируется
@@ -222,7 +222,27 @@ class CreditsTest(FullFlowTest):
         mail.outbox.clear()
         with self.captureOnCommitCallbacks(execute=True):
             r = self.api.post("/api/billing/request", {"kind": "plan", "plan": "pro", "cycle": "year"}, format="json")
+        self.assertEqual(r.status_code, 400)  # без контакта для оплаты заявка не принимается
+        self.assertIn("contact_method", r.json().get("fields", {}))
+        for method, bad in (("phone", "12"), ("email", "nope"), ("telegram", "@a")):
+            r = self.api.post("/api/billing/request", {"kind": "plan", "plan": "pro", "cycle": "year", "contact_method": method, "contact": bad}, format="json")
+            self.assertEqual(r.status_code, 400, (method, bad))
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self.api.post("/api/billing/request", {"kind": "plan", "plan": "pro", "cycle": "year", "contact_method": "telegram",
+                                                       "contact": "https://t.me/Acme_HR", "comment": "ООО Акме, УНП 123"}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
         sent = [m for m in mail.outbox if "owner@lightcv.test" in m.to]
         self.assertTrue(sent and "PRO" in sent[0].subject and "за год" in sent[0].subject)
         self.assertEqual(sent[0].reply_to, ["req@acme.test"])
+        self.assertIn("@Acme_HR", sent[0].body)
+        self.assertIn("https://t.me/Acme_HR", sent[0].body)
+        self.assertIn("УНП 123", sent[0].body)
+        self.assertTrue(sent[0].extra_headers["Message-ID"].endswith(">"))
+        confirm = [m for m in mail.outbox if "req@acme.test" in m.to]
+        self.assertTrue(confirm and "@Acme_HR" in confirm[0].body)
+        from apps.billing.models import CreditRequest
+
+        self.assertEqual(CreditRequest.objects.get().contact, "@Acme_HR")
+        # телефон в поле Telegram тоже принимается
+        r = self.api.post("/api/billing/request", {"kind": "topup", "amount": 250, "contact_method": "telegram", "contact": "+375 29 123-45-67"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
