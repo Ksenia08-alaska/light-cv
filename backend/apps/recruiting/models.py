@@ -240,6 +240,7 @@ class Application(models.Model):
     scoring_version = models.CharField(max_length=20, blank=True)
     scored_at = models.DateTimeField(null=True, blank=True)
     ai_status = models.CharField(max_length=20, default="none")  # none|pending|done|failed|disabled
+    ai_attempts = models.PositiveSmallIntegerField(default=0)  # сколько раз ИИ-анализ не удался (повторяем автоматически)
 
     class Meta:
         verbose_name = "Отклик / прохождение"

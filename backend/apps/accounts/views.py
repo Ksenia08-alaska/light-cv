@@ -138,6 +138,12 @@ def signup(request):
             msg = ("Этот email уже зарегистрирован. Войдите или восстановите пароль." if same else
                    f"Этот почтовый ящик уже зарегистрирован под адресом {mask_email(existing.email)}. Войдите с ним или восстановите пароль.")
             raise ValidationError({"detail": msg, "code": "email_taken", "email": [msg]})
+    # ловушка для ботов: скрытое поле, которое человек не видит и не заполняет
+    if str(request.data.get("hp", "")).strip():
+        raise ValidationError({"detail": "Не удалось создать аккаунт. Обновите страницу и попробуйте ещё раз."})
+    ip_key = f"signups-ip:{client_ip(request)}"
+    if cache.get(ip_key, 0) >= settings.SIGNUPS_PER_IP_DAY:
+        raise Throttled(detail="С этого адреса сегодня уже создано много аккаунтов. Попробуйте завтра или напишите нам.")
     s = SignupSerializer(data=request.data)
     s.is_valid(raise_exception=True)
     d = s.validated_data
@@ -155,6 +161,7 @@ def signup(request):
         audit("org.signup", organization=org, user=user, obj=org, request=request)
         notify.welcome(user, org, verify_link(user) if settings.REQUIRE_EMAIL_VERIFICATION else None)
         notify.platform_new_org(user, org)
+    cache.set(ip_key, cache.get(ip_key, 0) + 1, 60 * 60 * 24)
     return Response({**tokens_for(user), **me_payload(user)}, status=status.HTTP_201_CREATED)
 
 

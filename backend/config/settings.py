@@ -9,6 +9,7 @@
 from datetime import timedelta
 from pathlib import Path
 import os
+import sys
 
 import dj_database_url
 from dotenv import load_dotenv
@@ -70,6 +71,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "apps.accounts.security.AdminLoginGuard",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -155,6 +157,7 @@ if not DEBUG:
     SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30
     SECURE_CONTENT_TYPE_NOSNIFF = True
     X_FRAME_OPTIONS = "DENY"
+    SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 
 # --- Почта ---
 EMAIL_HOST = env("EMAIL_HOST", "")
@@ -163,6 +166,7 @@ EMAIL_BACKEND = env("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBacken
 EMAIL_TIMEOUT = int(env("EMAIL_TIMEOUT", "20"))
 # Подтверждение почты перед публикацией кампаний и приглашением коллег.
 # По умолчанию включено, если настроен SMTP (без SMTP письмо с подтверждением некуда отправить).
+SIGNUPS_PER_IP_DAY = int(env("SIGNUPS_PER_IP_DAY", "1000" if "test" in sys.argv else "10"))
 REQUIRE_EMAIL_VERIFICATION = env_bool("REQUIRE_EMAIL_VERIFICATION", bool(EMAIL_HOST))
 EMAIL_VERIFY_DAYS = 7
 # Защита от подбора пароля: после N неудачных попыток вход по этому email закрывается на M минут
@@ -186,6 +190,7 @@ CELERY_BEAT_SCHEDULE = {
     "close-due-campaigns": {"task": "apps.recruiting.tasks.close_due_campaigns", "schedule": 600},
     "purge-expired-data": {"task": "apps.recruiting.tasks.purge_expired_data", "schedule": 60 * 60 * 6},
     "check-expiry": {"task": "apps.recruiting.tasks.check_trials", "schedule": 60 * 60},
+    "retry-failed-ai": {"task": "apps.recruiting.tasks.retry_failed_ai", "schedule": 60 * 15},
     "pulse-tick": {"task": "apps.health.tasks.pulse_tick", "schedule": 60 * 60},
 }
 # Без Redis задачи выполняются в отдельном потоке внутри процесса (удобно для разработки на Windows)
@@ -196,6 +201,7 @@ if REDIS_URL:
 # --- ИИ (OpenRouter, OpenAI-совместимый API) ---
 OPENROUTER_API_KEY = env("OPENROUTER_API_KEY", "").strip().strip("\"'").strip()  # лишние кавычки и пробелы убираем
 OPENROUTER_MODEL = env("OPENROUTER_MODEL", "anthropic/claude-sonnet-4.5")
+OPENROUTER_FALLBACK_MODEL = env("OPENROUTER_FALLBACK_MODEL", "")  # запасная модель на случай сбоя основной
 OPENROUTER_BASE_URL = env("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 AI_TIMEOUT = float(env("AI_TIMEOUT", "90"))
 

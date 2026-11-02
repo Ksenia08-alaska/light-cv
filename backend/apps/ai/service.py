@@ -165,43 +165,170 @@ def score_open_answer(question: str, rubric: str, answer: str, role: str = "") -
     return {"score": score, "evidence": evidence, "rationale": str(data.get("rationale", ""))[:500], "prompt_version": PROMPT_VERSION}
 
 
-def explain(application, lang: str = "ru") -> dict:
-    role = application.recommended_role
-    rs = (application.role_scores or {}).get(str(role.pk)) if role else None
-    facts = {
+EXPLAIN_SOURCES = {"work_sample", "interview", "cognitive", "experience", "profile", "motivation", "cv", "open", "skills", "integrity"}
+_NUM = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def _r(v):
+    return None if v is None else round(float(v))
+
+
+def _facts(application, lang: str) -> dict:
+    """Всё, что известно о кандидате, — компактно и только числами/фактами из системы."""
+    from apps.recruiting.services import catalog
+
+    app = application
+    roles = {str(r.pk): r for r in app.campaign.roles.all()}
+    role_rows = []
+    for rid, rs in (app.role_scores or {}).items():
+        r = roles.get(rid)
+        if not r or not rs:
+            continue
+        comps = {k: {"score": _r(c.get("score")), "weight": c.get("weight")} for k, c in (rs.get("components") or {}).items()
+                 if c and c.get("used") and c.get("score") is not None}
+        sk = rs.get("skills") or {}
+        role_rows.append({
+            "role": r.title, "fit": None if rs.get("insufficient") else _r(rs.get("fit")),
+            "range": [_r(rs.get("low")), _r(rs.get("high"))], "components": comps,
+            "required_skills": list(r.required_skills or [])[:12], "matched_required": sk.get("matched_required", [])[:12],
+            "missing_required": sk.get("missing_required", [])[:12], "matched_nice": sk.get("matched_nice", [])[:12],
+        })
+    role_rows.sort(key=lambda x: -(x["fit"] or -1))
+    traits = {k: {"score": _r(t.get("score"))} for k, t in ((app.profile or {}).get("traits") or {}).items() if t}
+    res = app.results or {}
+    results = {}
+    for k in ("cognitive", "sjt", "open", "interview", "motivation", "growth"):
+        v = res.get(k)
+        if isinstance(v, dict) and v.get("score") is not None:
+            results[k] = _r(v["score"])
+        elif isinstance(v, (int, float)):
+            results[k] = _r(v)
+    open_answers = []
+    try:
+        items = catalog.item_map(app.campaign)
+        session = app.sessions.filter(status="submitted").first()
+        if session:
+            for resp in session.responses.all():
+                it = items.get(resp.qid)
+                if it and it.get("type") == "open" and resp.ai_score:
+                    open_answers.append({"question": it["text"][:300], "score_1_5": resp.ai_score.get("score"),
+                                         "quotes": resp.ai_score.get("evidence", [])[:2]})
+    except Exception:  # noqa: BLE001 — ответы необязательны для объяснения
+        open_answers = []
+    cv = app.cv_data or {}
+    integ = app.integrity or {}
+    return {
         "language": lang,
-        "recommended_role": role.title if role else None,
-        "role_fit": rs,
-        "work_profile": (application.profile or {}).get("traits"),
-        "results": {k: v for k, v in (application.results or {}).items() if k in {"cognitive", "sjt", "open", "motivation"}},
-        "cv": {k: (application.cv_data or {}).get(k) for k in ("total_years", "positions", "skills", "education")},
-        "cv_checks": [c.get("ru") for c in (application.cv_checks or [])],
+        "campaign": app.campaign.title,
+        "recommended_role": app.recommended_role.title if app.recommended_role else None,
+        "roles": role_rows[:4],
+        "work_profile": traits,
+        "results": results,
+        "open_answers": open_answers[:5],
+        "cv": {"total_years": cv.get("total_years"),
+               "positions": [{k: p.get(k) for k in ("title", "company", "start", "end")} for p in (cv.get("positions") or [])[:5] if isinstance(p, dict)],
+               "skills": (cv.get("skills") or [])[:25], "education": (cv.get("education") or [])[:3]},
+        "cv_checks": [c.get("ru") if lang != "en" else (c.get("en") or c.get("ru")) for c in (app.cv_checks or []) if isinstance(c, dict)][:5],
+        "integrity": {"level": integ.get("level"),
+                      "signals": [(f.get("en") if lang == "en" else f.get("ru")) or f.get("kind") for f in (integ.get("items") or []) if isinstance(f, dict)][:6]},
     }
-    system = BASE_RULES + (
-        " Задача: кратко объяснить работодателю результаты кандидата. Каждый пункт сопровождай sources — ключами "
-        "из: work_sample, interview, cognitive, experience, profile, motivation, cv. Не повторяй числа без смысла."
-    )
-    user = json.dumps({"facts": facts, "output_format": {
-        "summary": "2-3 предложения",
-        "strengths": [{"text": "", "sources": [""]}],
-        "limitations": [{"text": "", "sources": [""]}],
-        "manager_tips": [{"text": "как ставить задачи и давать обратную связь", "sources": [""]}],
-        "interview_questions": [{"text": "вопрос для проверки на интервью", "sources": [""]}],
-        "contradictions": [{"text": "", "sources": [""]}],
-    }}, ensure_ascii=False, default=str)
-    data = chat_json(system, user, {"summary": str, "strengths": list, "limitations": list, "manager_tips": list, "interview_questions": list}, max_tokens=2000)
-    for key in ("strengths", "limitations", "manager_tips", "interview_questions", "contradictions"):
-        items = data.get(key) or []
+
+
+def _allowed_numbers(facts: dict) -> set[int]:
+    nums = set(range(0, 11)) | {14, 30, 60, 90, 100}
+    for m in _NUM.findall(json.dumps(facts, ensure_ascii=False)):
+        try:
+            v = float(m.replace(",", "."))
+        except ValueError:
+            continue
+        nums.update({int(v), round(v)})
+    return nums
+
+
+def _grounded(text: str, allowed: set[int]) -> bool:
+    """Каждое число в тексте должно встречаться в данных кандидата — иначе это выдумка."""
+    for m in _NUM.findall(text):
+        try:
+            v = float(m.replace(",", "."))
+        except ValueError:
+            return False
+        if round(v) not in allowed and int(v) not in allowed:
+            return False
+    return True
+
+
+EXPLAIN_RULES = (
+    " Задача: подробно и конкретно объяснить работодателю результаты кандидата. Требования: "
+    "а) опирайся только на facts; каждое число в тексте должно быть из facts; "
+    "б) никаких общих фраз вроде «хороший специалист» или «подходит для работы» — только выводы, привязанные к конкретным баллам, навыкам, ответам или опыту; "
+    "в) у каждого пункта укажи sources — ключи из: work_sample, interview, cognitive, experience, profile, motivation, cv, open, skills, integrity; "
+    "г) если данных для вывода нет — перечисли это в data_gaps, а не додумывай; "
+    "д) вопросы для интервью нацеливай на слабые места и недостающие обязательные навыки; "
+    "е) пиши на языке из поля language."
+)
+
+
+def explain(application, lang: str = "ru") -> dict:
+    facts = _facts(application, lang)
+    roles = {r["role"] for r in facts["roles"]}
+    allowed = _allowed_numbers(facts)
+    system = BASE_RULES + EXPLAIN_RULES
+    fmt = {
+        "summary": "3–4 предложения: на какую роль и почему, главный плюс, главный риск — с числами из facts",
+        "strengths": [{"text": "конкретная сильная сторона с опорой на балл/навык/ответ", "sources": ["ключ"]}],
+        "limitations": [{"text": "конкретный риск или пробел", "sources": ["ключ"]}],
+        "role_fit": [{"role": "название роли из facts.roles", "text": "почему подходит или не подходит, с числами", "sources": ["ключ"]}],
+        "interview_questions": [{"text": "вопрос, который проверит конкретный пробел", "sources": ["ключ"]}],
+        "manager_tips": [{"text": "как ставить задачи и давать обратную связь этому человеку", "sources": ["ключ"]}],
+        "onboarding": [{"text": "что сделать в первые 30 дней", "sources": ["ключ"]}],
+        "contradictions": [{"text": "расхождение между резюме и ответами, если есть", "sources": ["ключ"]}],
+        "data_gaps": ["чего не хватает для уверенного вывода"],
+    }
+    user = json.dumps({"facts": facts, "output_format": fmt, "limits": {"strengths": "3–5", "limitations": "2–5", "interview_questions": "3–6",
+                                                                      "manager_tips": "2–4", "onboarding": "2–4"}}, ensure_ascii=False, default=str)
+    last = None
+    for attempt in range(2):
+        msg = user if attempt == 0 else user + "\n\nПредыдущий ответ не прошёл проверку: " + last + ". Исправь и ответь заново строго по правилам."
+        data = chat_json(system, msg, {"summary": str, "strengths": list, "limitations": list, "interview_questions": list}, max_tokens=3000, temperature=0.1)
+        out = _validate_explain(data, roles, allowed)
+        problem = _quality_problem(out)
+        if not problem:
+            out.update({"source": "ai", "language": lang, "prompt_version": PROMPT_VERSION})
+            return out
+        last = problem
+    raise AIError(f"Объяснение не прошло проверку: {last}")
+
+
+def _validate_explain(data: dict, roles: set[str], allowed: set[int]) -> dict:
+    out: dict = {}
+    summary = str(data.get("summary") or "").strip()
+    out["summary"] = summary[:900] if _grounded(summary, allowed) and not find_discriminatory(summary) else ""
+    limits = {"strengths": 5, "limitations": 5, "interview_questions": 6, "manager_tips": 4, "onboarding": 4, "contradictions": 4, "role_fit": 4}
+    for key, n in limits.items():
         clean = []
-        for i in items:
-            if not (isinstance(i, dict) and isinstance(i.get("text"), str) and i["text"].strip()):
+        for i in data.get(key) or []:
+            if not (isinstance(i, dict) and isinstance(i.get("text"), str)):
                 continue
+            text = i["text"].strip()
             src = [s for s in i.get("sources") or [] if s in EXPLAIN_SOURCES]
-            if not src or find_discriminatory(i["text"]):  # вывод без источника из данных кандидата не показываем
-                continue
-            clean.append({"text": i["text"][:400], "sources": src})
-        data[key] = clean[:6]
-    data["source"] = "ai"
-    data["language"] = lang
-    data["prompt_version"] = PROMPT_VERSION
-    return data
+            if len(text) < 15 or not src or find_discriminatory(text) or not _grounded(text, allowed):
+                continue  # вывод без источника, с выдуманным числом или с дискриминацией не показываем
+            row = {"text": text[:450], "sources": src}
+            if key == "role_fit":
+                if i.get("role") not in roles:
+                    continue
+                row["role"] = i["role"]
+            clean.append(row)
+        out[key] = clean[:n]
+    out["data_gaps"] = [str(x)[:200] for x in data.get("data_gaps") or [] if isinstance(x, str) and x.strip()][:4]
+    return out
+
+
+def _quality_problem(out: dict) -> str | None:
+    if len(out.get("summary", "")) < 80:
+        return "summary пустое, слишком короткое или содержит числа, которых нет в facts"
+    if len(out["strengths"]) < 2:
+        return "меньше 2 сильных сторон с источниками и числами из facts"
+    if len(out["interview_questions"]) < 2:
+        return "меньше 2 конкретных вопросов для интервью"
+    return None

@@ -198,3 +198,39 @@ class AuthTest(TestCase):
         # дата окончания та же → это продолжение того же периода
         self.run_expiry()
         self.assertTrue(any("Подписка" in s and "закончилась" in s for s in self.subjects("owner@acme.test")))
+
+
+from django.core.cache import cache as _cache
+from django.test import TestCase as _TC, override_settings as _ov
+
+
+@_ov(REST_FRAMEWORK={"DEFAULT_THROTTLE_CLASSES": [], "DEFAULT_THROTTLE_RATES": {"anon": None, "auth": None, "candidate": None, "user": None}}, REQUIRE_EMAIL_VERIFICATION=False)
+class SignupGuardTest(_TC):
+    def setUp(self):
+        _cache.clear()
+        from django.core.management import call_command
+        call_command("seed", verbosity=0)
+
+    def body(self, n, **extra):
+        return {"company": f"Co {n}", "full_name": "Иван Петров", "email": f"u{n}@acme-corp.by", "password": "Strong-Pass-2026", **extra}
+
+    def test_honeypot_blocks_bots(self):
+        r = self.client.post("/api/auth/signup", self.body(1, hp="http://spam"), content_type="application/json")
+        self.assertEqual(r.status_code, 400)
+        r = self.client.post("/api/auth/signup", self.body(2, source={"utm_source": "email", "utm_campaign": "nov", "evil": "x" * 500}), content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        from apps.accounts.models import Organization
+        self.assertEqual(Organization.objects.get(name="Co 2").signup_source, {"utm_source": "email", "utm_campaign": "nov"})
+
+    @_ov(SIGNUPS_PER_IP_DAY=2)
+    def test_signups_per_ip_limit(self):
+        for n in (3, 4):
+            self.assertEqual(self.client.post("/api/auth/signup", self.body(n), content_type="application/json").status_code, 201)
+        self.assertEqual(self.client.post("/api/auth/signup", self.body(5), content_type="application/json").status_code, 429)
+
+    def test_admin_login_lockout(self):
+        from apps.accounts import security
+        for _ in range(security.ADMIN_MAX_FAILS):
+            self.client.post("/admin/login/", {"username": "x@y.by", "password": "bad"})
+        r = self.client.post("/admin/login/", {"username": "x@y.by", "password": "bad"})
+        self.assertEqual(r.status_code, 429)

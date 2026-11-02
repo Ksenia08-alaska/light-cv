@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 
 import httpx
 from django.conf import settings
@@ -69,19 +70,36 @@ def chat_json(system: str, user: str, schema: dict, *, max_tokens: int = 1800, t
         "X-Title": "Light CV",
     }
     last_err: Exception | None = None
-    for attempt in range(2):
+    models = [settings.OPENROUTER_MODEL] * 2 + ([settings.OPENROUTER_FALLBACK_MODEL] if getattr(settings, "OPENROUTER_FALLBACK_MODEL", "") else [settings.OPENROUTER_MODEL])
+    for attempt, model in enumerate(models):
+        payload["model"] = model
         try:
             with httpx.Client(timeout=settings.AI_TIMEOUT) as client:
                 r = client.post(f"{settings.OPENROUTER_BASE_URL}/chat/completions", json=payload, headers=headers)
             if r.status_code >= 400:
                 raise AIError(f"OpenRouter {r.status_code}: {r.text[:300]}")
-            content = r.json()["choices"][0]["message"]["content"] or ""
+            body = r.json()
+            choice = body["choices"][0]
+            if choice.get("finish_reason") == "length":
+                payload["max_tokens"] = int(payload["max_tokens"] * 1.6)  # ответ обрезан — даём больше места
+                raise AIError("Ответ модели обрезан по длине")
+            content = choice["message"]["content"] or ""
             data = _extract_json(content)
             _check(schema, data)
             return data
-        except (AIError, httpx.HTTPError, KeyError, ValueError) as e:
+        except (AIError, httpx.HTTPError, KeyError, ValueError, IndexError) as e:
             last_err = e
-            log.warning("AI attempt %s failed: %s", attempt + 1, e)
-            if attempt == 0 and "response_format" in payload and isinstance(e, AIError) and "400" in str(e):
+            log.warning("AI attempt %s (%s) failed: %s", attempt + 1, model, e)
+            if attempt == 0 and "response_format" in payload and isinstance(e, AIError) and " 400" in str(e):
                 payload.pop("response_format")  # не все модели поддерживают json_object
+            if attempt < len(models) - 1:
+                time.sleep(_backoff(e, attempt))
     raise AIError(str(last_err))
+
+
+def _backoff(err: Exception, attempt: int) -> float:
+    """Пауза перед повтором: дольше при перегрузке (429/5xx), короче при ошибке формата."""
+    text = str(err)
+    if any(code in text for code in ("429", " 500", " 502", " 503", " 504")) or isinstance(err, httpx.TimeoutException):
+        return 3.0 * (attempt + 1)
+    return 0.5

@@ -49,3 +49,48 @@ class GroundingTest(SimpleTestCase):
         self.assertEqual([c["name"] for c in d["criteria"]], ["Продажи", "CRM"])
         self.assertEqual(sum(c["weight"] for c in d["criteria"]), 100)
         self.assertEqual(d["profile_targets"], {"social": "high"})
+
+
+class ExplainCheckTest(SimpleTestCase):
+    FACTS = {"language": "ru", "roles": [{"role": "Аналитик данных", "fit": 86, "components": {"cognitive": {"score": 75}}}],
+             "results": {"cognitive": 75, "sjt": 80}, "cv": {"total_years": 4}}
+
+    def good(self):
+        return {
+            "summary": "Кандидат подходит на роль «Аналитик данных» с результатом 86 из 100: сильная логика (75) и рабочие ситуации (80). Риск — нет подтверждённого опыта с BI.",
+            "strengths": [{"text": "Логика 75 из 100 — выше большинства кандидатов кампании", "sources": ["cognitive"]},
+                          {"text": "Рабочие ситуации 80: выбирает взвешенные решения", "sources": ["interview"]},
+                          {"text": "Выдуманный факт: 97 баллов за тест", "sources": ["cognitive"]},
+                          {"text": "Без источника, но длинный текст про опыт", "sources": []}],
+            "limitations": [{"text": "Опыт 4 года, но без BI-инструментов", "sources": ["cv"]}],
+            "role_fit": [{"role": "Несуществующая роль", "text": "Подходит отлично и вообще", "sources": ["experience"]}],
+            "interview_questions": [{"text": "Расскажите о проекте, где вы строили отчёты для руководства", "sources": ["skills"]},
+                                    {"text": "Как бы вы проверили качество данных перед анализом?", "sources": ["cognitive"]}],
+        }
+
+    def test_drops_invented_numbers_and_unsourced_points(self):
+        with patch.object(service, "_facts", return_value=self.FACTS), patch.object(service, "chat_json", return_value=self.good()):
+            d = service.explain(object(), "ru")
+        self.assertEqual(d["source"], "ai")
+        self.assertEqual(len(d["strengths"]), 2)  # «97 баллов» и пункт без источника отброшены
+        self.assertEqual(d["role_fit"], [])  # роли, которой нет в данных, не бывает
+
+    def test_retries_then_fails_on_generic_answer(self):
+        bad = {"summary": "Хороший кандидат.", "strengths": [], "limitations": [], "interview_questions": []}
+        calls = []
+
+        def fake(system, user, schema, **kw):
+            calls.append(user)
+            return bad
+
+        with patch.object(service, "_facts", return_value=self.FACTS), patch.object(service, "chat_json", side_effect=fake):
+            with self.assertRaises(service.AIError):
+                service.explain(object(), "ru")
+        self.assertEqual(len(calls), 2)
+        self.assertIn("не прошёл проверку", calls[1])
+
+    def test_second_attempt_succeeds(self):
+        bad = {"summary": "Хороший кандидат.", "strengths": [], "limitations": [], "interview_questions": []}
+        with patch.object(service, "_facts", return_value=self.FACTS), patch.object(service, "chat_json", side_effect=[bad, self.good()]):
+            d = service.explain(object(), "ru")
+        self.assertTrue(d["summary"].startswith("Кандидат подходит"))

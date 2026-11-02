@@ -157,13 +157,21 @@ function Overview({ a }: { a: any }) {
           ))}
         </div>
       </div>
+      {ins.source !== 'ai' && (a.ai_status === 'pending' || a.ai_status === 'failed') && <Alert kind="info">{t(a.ai_status === 'pending' ? 'app.aiPending' : 'app.aiFailed')}</Alert>}
+      {ins.role_fit?.length > 0 && <Items title={t('app.roleFit')} items={ins.role_fit.map((x: any) => ({ ...x, text: `${x.role}: ${x.text}` }))} icon={<CheckCircle2 size={16} color="var(--blue-500)" />} />}
       <div className="grid-2">
         <Items title={t('app.strengths')} items={ins.strengths} icon={<CheckCircle2 size={16} color="var(--green)" />} />
         <Items title={t('app.limitations')} items={ins.limitations} icon={<AlertTriangle size={16} color="var(--amber)" />} />
       </div>
       <Items title={t('app.questions')} items={ins.interview_questions} icon={<HelpCircle size={16} color="var(--blue-500)" />} />
       <Items title={t('app.tips')} items={ins.manager_tips} icon={<Lightbulb size={16} color="#c49000" />} />
+      <Items title={t('app.onboarding')} items={ins.onboarding} icon={<Lightbulb size={16} color="var(--green)" />} />
       <Items title={t('app.contradictions')} items={ins.contradictions} icon={<AlertTriangle size={16} color="var(--red)" />} />
+      {ins.data_gaps?.length > 0 && (
+        <p className="tiny muted" style={{ margin: 0 }}>
+          {t('app.dataGaps')}: {ins.data_gaps.join('; ')}
+        </p>
+      )}
     </div>
   );
 }

@@ -140,12 +140,13 @@ export function Signup() {
   const { applyAuth } = useAuth();
   const nav = useNavigate();
   const [f, setF] = useState({ company: '', full_name: '', email: '', password: '', country: '' });
+  const [hp, setHp] = useState(''); // ловушка для ботов — люди это поле не видят
   const { busy, err, run } = useSubmit();
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const submit = (e: FormEvent) => {
     e.preventDefault();
     run(async () => {
-      const data = await api('auth/signup', { method: 'POST', body: { ...f, email: f.email.trim(), language: lang, source: signupSource() }, auth: false });
+      const data = await api('auth/signup', { method: 'POST', body: { ...f, email: f.email.trim(), language: lang, source: signupSource(), hp }, auth: false });
       applyAuth(data);
       nav('/app', { replace: true });
     });
@@ -159,6 +160,7 @@ export function Signup() {
         </p>
       </div>
       <form className="stack" onSubmit={submit}>
+        <input className="hp-field" type="text" name="company_site" tabIndex={-1} autoComplete="off" aria-hidden="true" value={hp} onChange={(e) => setHp(e.target.value)} />
         {err && !err.fields && <Alert kind="danger">{err.message}</Alert>}
         <Field label={t('auth.company')} error={err?.fieldError('company')}>
           <input className="input" required value={f.company} onChange={set('company')} autoComplete="organization" />

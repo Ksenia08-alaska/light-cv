@@ -108,10 +108,34 @@ def process_application(app_id: int, notify: bool = True):
         failed = True
         log.warning("explain failed: %s", e)
     app.ai_status = "failed" if failed else "done"
+    app.ai_attempts = app.ai_attempts + 1 if failed else 0
     app.save()
     audit("application.scored", organization=org, obj=app, actor="system", data={"version": app.scoring_version, "ai": not failed})
     if notify:
         _notify_new(app)
+
+
+AI_MAX_ATTEMPTS = 4
+
+
+@shared_task
+def retry_failed_ai():
+    """Если ИИ-анализ не удался (сбой сети, перегрузка модели, ответ не прошёл проверку) — повторяем позже, до 4 раз."""
+    from datetime import timedelta
+
+    from django.core.cache import cache
+
+    cutoff = timezone.now() - timedelta(minutes=10)
+    ids = list(Application.objects.filter(ai_status="failed", ai_attempts__lt=AI_MAX_ATTEMPTS, submitted_at__lt=cutoff)
+               .values_list("pk", flat=True)[:20])
+    for pk in ids:
+        if not cache.add(f"ai-retry:{pk}", 1, 600):  # не чаще раза в 10 минут на заявку
+            continue
+        try:
+            process_application(pk, notify=False)
+        except Exception:
+            log.exception("retry ai failed for %s", pk)
+    return len(ids)
 
 
 def _notify_new(app):
@@ -220,6 +244,7 @@ def run_inline_maintenance():
         close_old_connections()
         close_due_campaigns()
         check_trials()
+        retry_failed_ai()
         from apps.health.service import tick
 
         tick()
