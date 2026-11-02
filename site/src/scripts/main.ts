@@ -441,8 +441,10 @@ function painStack() {
     if (!stack) return;
     stack.classList.remove('pstack--flat');
     const top = parseFloat(getComputedStyle(cards[0]).top) || 90;
+    // на телефоне и планшете — обычные блоки друг под другом; наезд карточек — только на компьютере
+    const narrow = window.innerWidth <= 860;
     const tooTall = cards.some((c) => c.offsetHeight > window.innerHeight - top - 16);
-    stack.classList.toggle('pstack--flat', tooTall);
+    stack.classList.toggle('pstack--flat', narrow || tooTall);
   };
   fit();
   let rt: number | undefined;

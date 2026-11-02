@@ -465,6 +465,38 @@ const s = all.painScenes;
       font-size: 1.32rem;
     }
   }
+  /* Невысокие экраны ноутбуков (в т. ч. масштаб Windows 125–150%): карточки компактнее, чтобы стопка с наездом сохранялась */
+  @media (min-width: 861px) and (max-height: 790px) {
+    .pcard {
+      top: calc(84px + var(--i) * 16px);
+      min-height: min(520px, calc(100vh - 150px));
+      padding: clamp(22px, 3.6vh, 44px) clamp(28px, 4vw, 56px);
+    }
+    .pcard__num {
+      font-size: clamp(2.4rem, 8vh, 4.6rem);
+    }
+    .pcard__title {
+      font-size: clamp(1.6rem, 4.6vh, 2.6rem);
+      margin: 0.4rem 0 0.7rem;
+    }
+    .pcard__lead {
+      font-size: clamp(0.98rem, 2.2vh, 1.12rem);
+    }
+    .pcard__scene {
+      min-height: 0;
+      zoom: 0.86;
+    }
+  }
+  @media (min-width: 861px) and (max-height: 720px) {
+    .pcard__scene {
+      zoom: 0.74;
+    }
+  }
+  @media (min-width: 861px) and (max-height: 660px) {
+    .pcard__scene {
+      zoom: 0.64;
+    }
+  }
   .pstack--flat .pcard {
     position: relative;
     top: auto;
