@@ -71,6 +71,11 @@ class Plan(models.Model):
     ai_enabled = models.BooleanField("ИИ-функции", default=True)
     price_note = models.CharField("Цена (для себя)", max_length=100, blank=True)
     is_trial = models.BooleanField("Пробный тариф", default=False)
+    credits_per_month = models.PositiveIntegerField("Кредитов (анализов) в месяц", default=0)
+    price_month_cents = models.PositiveIntegerField("Цена в месяц, центы USD", default=0)
+    price_year_cents = models.PositiveIntegerField("Цена за год, центы USD", default=0)
+    is_public = models.BooleanField("Показывать клиентам", default=True)
+    sort = models.PositiveSmallIntegerField("Порядок", default=0)
 
     class Meta:
         verbose_name = "Тариф"
@@ -102,6 +107,8 @@ class Organization(models.Model):
         "Договор прекращён", null=True, blank=True,
         help_text="Через 30 дней после этой даты данные компании (кандидаты, сотрудники, опросы, обращения) удаляются автоматически")
     ai_enabled = models.BooleanField("Использовать ИИ", default=True)
+    pulse_access = models.BooleanField("Доступ к «Пульсу команды»", default=False,
+                                       help_text="Модуль подключается администратором платформы по договорённости с компанией")
     notify_new_applications = models.BooleanField("Письмо о каждом новом кандидате", default=True)
     reply_to_email = models.EmailField("Почта для ответов кандидатов", blank=True,
                                        help_text="Если пусто — ответ кандидата придёт тому, кто принял решение")
@@ -146,11 +153,16 @@ class Organization(models.Model):
         if self.is_paid_expired:
             return "paid_expired"
         if self.applications_left() <= 0:
-            return "no_credits"
+            return "no_credits"  # анкеты принимаются, анализ ждёт пополнения
         return self.status
 
     def effective_plan(self) -> Plan:
-        if self.plan:
+        from apps.billing.service import active_subscription
+
+        sub = active_subscription(self)
+        if sub:
+            return sub.plan
+        if self.plan and self.status == self.Status.ACTIVE:
             return self.plan
         return Plan.objects.filter(is_trial=True).first() or Plan(code="trial", name="Trial", is_trial=True)
 
@@ -161,7 +173,10 @@ class Organization(models.Model):
         return Application.objects.filter(campaign__organization=self, status=Application.Status.SUBMITTED).count()
 
     def applications_left(self) -> int:
-        return max(0, self.application_credits - self.applications_used())
+        """Доступно кредитов (анализов) в текущем периоде — по журналу кредитов."""
+        from apps.billing.service import balance
+
+        return balance(self).available
 
     @property
     def is_free(self) -> bool:

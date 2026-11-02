@@ -69,6 +69,14 @@ export default function ApplicationView() {
 
       {submitted && <HireBar a={a} onDone={() => q.refetch()} />}
       {!submitted && <Alert kind="warn">{t('cand.inProgress')}</Alert>}
+      {submitted && a.credit_state === 'queued' && (
+        <div className="mb">
+          <Alert kind="warn">
+            {t('app.queued')}{' '}
+            <Link to={`/app/campaigns/${a.campaign_id ?? a.campaign?.id ?? ''}`}>{t('bg.title')} →</Link>
+          </Alert>
+        </div>
+      )}
       {submitted && a.ai_status === 'pending' && (
         <div className="mb">
           <Alert>{t('app.ai.pending')}</Alert>

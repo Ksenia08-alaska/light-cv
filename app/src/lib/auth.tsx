@@ -7,7 +7,14 @@ export type Org = {
   name: string;
   status: string;
   access_state: 'trial' | 'active' | 'suspended' | 'trial_expired' | 'paid_expired' | 'no_credits';
-  credits: { total: number; used: number; left: number; free: boolean; free_total: number };
+  billing: {
+    balance: { granted: number; used: number; reserved: number; available: number; allocated: number; free: number; expiring: number; queued: number; period_start: string; period_end: string | null };
+    plan: { code: string; name: string; credits_per_month: number; vacancies: number; users: number; price_month: number; price_year: number; is_trial: boolean };
+    subscription: { cycle: 'month' | 'year'; started_at: string; paid_until: string; status: string } | null;
+    renews_soon: boolean;
+    is_free: boolean;
+  };
+  pulse_access: boolean;
   can_operate: boolean;
   trial_ends_at: string | null;
   paid_until: string | null;

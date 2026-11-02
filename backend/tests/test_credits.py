@@ -1,11 +1,29 @@
+"""Тарифы, кредиты и лимиты вакансий (ТЗ ред. 1.1)."""
+from datetime import timedelta
+from unittest import mock
+
 from django.core import mail
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.accounts.models import Organization
-from apps.recruiting.models import Campaign
+from apps.accounts.models import Organization, Plan
+from apps.billing import service as billing
+from apps.billing.models import CreditGrant, Subscription
+from apps.recruiting.models import Application, Campaign
 
 from .test_flow import FullFlowTest
+
+
+def admin_request():
+    from django.contrib.messages.storage.fallback import FallbackStorage
+    from django.test import RequestFactory
+
+    req = RequestFactory().post("/")
+    req.user = None
+    setattr(req, "session", {})
+    setattr(req, "_messages", FallbackStorage(req))
+    return req
 
 
 @override_settings(PLATFORM_NOTIFY_EMAILS=["team@lightcv.test"], FREE_APPLICATIONS=3)
@@ -14,49 +32,110 @@ class CreditsTest(FullFlowTest):
     test_roles_and_permissions = test_password_reset_and_suspend = test_criteria_guard_and_leads = None
     test_pool_campaign = test_demo = None
 
-    def test_three_free_questionnaires(self):
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()  # счётчики ограничения частоты регистраций между тестами
+        super().setUp()
+
+    def test_free_start_queue_and_topup(self):
         me = self.signup(email="boss@acme.test")
-        self.assertEqual(me["organization"]["credits"], {"total": 3, "used": 0, "left": 3, "free": True, "free_total": 3})
-        self.assertIsNone(me["organization"]["trial_ends_at"])  # без срока
+        b = me["organization"]["billing"]
+        self.assertEqual((b["balance"]["granted"], b["balance"]["available"], b["is_free"]), (3, 3, True))
+        c = self.make_campaign(kind="single")
+        self.assertEqual(c["budget"]["limit"], 3)  # на бесплатном старте вакансии сразу назначены все 3 анкеты
+        self.publish(c)
+        token = Campaign.objects.get(pk=c["id"]).public_token
+        for i in range(4):
+            self.run_candidate(token, phone=f"+37529000000{i}", name=f"Кандидат {i}")
+        states = sorted(Application.objects.values_list("credit_state", flat=True))
+        self.assertEqual(states, ["charged", "charged", "charged", "queued"])  # 4-я анкета принята, но ждёт лимита
+        queued = Application.objects.get(credit_state="queued")
+        self.assertEqual(queued.role_scores, {})  # работодатель не видит результат без анализа
+        self.assertTrue(any("закончились" in m.subject for m in mail.outbox))
+        self.assertTrue(APIClient().get(f"/api/public/c/{token}").json()["is_open"])  # набор не останавливается
+
+        # повышение лимита без кредитов — понятная ошибка
+        r = self.api.put(f"/api/campaigns/{c['id']}/budget", {"limit": 10}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.json()["code"], "INSUFFICIENT_CREDITS")
+        r = self.api.put(f"/api/campaigns/{c['id']}/budget", {"limit": 1}, format="json")
+        self.assertEqual(r.json()["code"], "BUDGET_BELOW_USED")
+
+        # заявка на докупку уходит команде
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.api.post("/api/billing/request", {"kind": "topup", "amount": 100}, format="json").status_code, 200)
+        self.assertTrue(any("+100" in m.subject for m in mail.outbox if "team@lightcv.test" in m.to))
+
+        # администратор начислил пакет → клиент поднимает лимит → анкета из очереди анализируется
+        from django.contrib.admin.sites import site
+
+        from apps.accounts.admin import OrganizationAdmin
+
+        with self.captureOnCommitCallbacks(execute=True):
+            OrganizationAdmin(Organization, site).topup_100(admin_request(), Organization.objects.filter(name="Acme"))
+        self.assertEqual(self.api.get("/api/billing/balance").json()["balance"]["available"], 100)
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self.api.put(f"/api/campaigns/{c['id']}/budget", {"limit": 50}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        queued.refresh_from_db()
+        self.assertEqual(queued.credit_state, "charged")
+        self.assertTrue(queued.role_scores)
+        bal = self.api.get("/api/billing/balance").json()["balance"]
+        self.assertEqual((bal["used"], bal["available"], bal["allocated"], bal["free"]), (4, 99, 46, 53))
+        ledger = self.api.get("/api/billing/ledger").json()
+        self.assertEqual(sum(1 for e in ledger if e["kind"] == "charge"), 4)
+
+    def test_subscription_months_do_not_accumulate(self):
+        self.signup(email="pro@acme.test")
+        org = Organization.objects.get(name="Acme")
+        start = timezone.now() - timedelta(days=40)
+        Subscription.objects.create(organization=org, plan=Plan.objects.get(code="start"), cycle="year", started_at=start, paid_until=start + timedelta(days=365))
+        now = timezone.now()
+        bal = billing.balance(org, now)
+        # годовая оплата: 500 на текущий месяц, а не 6000; прошлый месяц сгорел; бесплатные 3 остаются
+        self.assertEqual(bal.granted, 503)
+        self.assertEqual(CreditGrant.objects.filter(organization=org, source="included").count(), 1)
+        billing.ensure_grants(org, now)
+        billing.ensure_grants(org, now)  # повтор не удваивает
+        self.assertEqual(CreditGrant.objects.filter(organization=org, source="included").count(), 1)
+        p_start, p_end, _ = billing.period(org, now)
+        self.assertEqual(p_start, billing.add_months(start, 1))
+        nxt = billing.balance(org, p_end + timedelta(minutes=1))
+        self.assertEqual(nxt.granted, 503)  # новый месяц — снова 500, не 1000
+        self.assertEqual(org.effective_plan().code, "start")
+
+    def test_charge_is_idempotent_and_failed_ai_releases(self):
+        self.signup(email="x@acme.test")
         c = self.make_campaign(kind="single")
         self.publish(c)
         token = Campaign.objects.get(pk=c["id"]).public_token
-        for i in range(3):
-            self.run_candidate(token, phone=f"+37529000000{i}", name=f"Кандидат {i}")
-        subjects = [m.subject for m in mail.outbox]
-        self.assertTrue(any("Осталась 1 бесплатная анкета" in s for s in subjects))
-        self.assertTrue(any("Бесплатные анкеты закончились" in s for s in subjects))
-        self.assertTrue(any("закончились" in m.subject for m in mail.outbox if "team@lightcv.test" in m.to))
+        self.run_candidate(token)
+        app = Application.objects.get()
+        self.assertEqual(app.credit_state, "charged")
+        billing.charge(app)
+        billing.reserve(app)  # повтор задачи не резервирует второй кредит
+        self.assertEqual(billing.balance(app.campaign.organization).used, 1)
+        # сбой ИИ: резерв снимается, кредит не списан
+        Application.objects.filter(pk=app.pk).update(credit_state="none", credit_grant=None)
+        app.refresh_from_db()
+        with mock.patch("apps.ai.client.is_configured", return_value=True), \
+             mock.patch("apps.ai.service.explain", side_effect=__import__("apps.ai.client", fromlist=["AIError"]).AIError("down")):
+            from apps.recruiting.tasks import process_application
 
-        me = self.api.get("/api/auth/me").json()
-        self.assertEqual(me["organization"]["credits"]["left"], 0)
-        self.assertEqual(me["organization"]["access_state"], "no_credits")
-        r = APIClient().post(f"/api/public/c/{token}/start", {"full_name": "Четвёртый", "phone": "+375290000009", "no_telegram": True, "consent_processing": True}, format="json")
-        self.assertEqual(r.status_code, 400)
-        self.assertEqual(r.json()["code"], "limit")
-        self.assertFalse(APIClient().get(f"/api/public/c/{token}").json()["is_open"])
+            process_application(app.pk, notify=False)
+        app.refresh_from_db()
+        self.assertEqual((app.credit_state, app.ai_status), ("released", "failed"))
+        self.assertEqual(billing.balance(app.campaign.organization).used, 0)
 
-        # заявка на пакет уходит команде
-        mail.outbox.clear()
-        with self.captureOnCommitCallbacks(execute=True):
-            self.assertEqual(self.api.post("/api/org/package-request", {"size": "50 анкет"}, format="json").status_code, 200)
-        self.assertTrue(any("пакет" in m.subject for m in mail.outbox if "team@lightcv.test" in m.to))
-
-        # администратор добавил пакет — набор снова открыт
-        from django.contrib.admin.sites import site
-        from apps.accounts.admin import OrganizationAdmin
-        from django.test import RequestFactory
-        from django.contrib.messages.storage.fallback import FallbackStorage
-        from apps.accounts.models import User
-
-        req = RequestFactory().post("/")
-        req.user = User.objects.get(email="admin@lightcv.local") if User.objects.filter(is_superuser=True).exists() else None
-        setattr(req, "session", {})
-        setattr(req, "_messages", FallbackStorage(req))
-        with self.captureOnCommitCallbacks(execute=True):
-            OrganizationAdmin(Organization, site).add_20(req, Organization.objects.filter(name="Acme"))
-        org = Organization.objects.get(name="Acme")
-        self.assertEqual(org.applications_left(), 20)
-        self.assertEqual(org.status, "active")
-        self.assertTrue(any("Пакет анкет пополнен" in m.subject for m in mail.outbox))
-        self.run_candidate(token, phone="+375290000010", name="Пятый")
+    def test_pulse_needs_admin_access(self):
+        me = self.signup(email="p@acme.test")
+        self.assertFalse(me["organization"]["pulse_access"])
+        self.assertEqual(self.api.get("/api/health/overview").status_code, 403)
+        self.assertEqual(self.api.patch("/api/health/settings", {"enabled": True}, format="json").status_code, 403)
+        Organization.objects.update(pulse_access=True)
+        self.assertEqual(self.api.get("/api/health/overview").status_code, 200)
+        plans = APIClient().get("/api/billing/plans").json()
+        self.assertEqual([p["code"] for p in plans["plans"]], ["start", "pro", "business"])
+        self.assertEqual([p["price_month"] for p in plans["plans"]], [74, 135, 420])

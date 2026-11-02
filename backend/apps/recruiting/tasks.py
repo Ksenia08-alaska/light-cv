@@ -24,6 +24,8 @@ def enqueue(task, *args):
             def target():
                 try:
                     task(*args)
+                except Exception:  # в фоновом потоке ошибка иначе потеряется — логируем, Sentry её получит
+                    log.exception("background task %s failed", getattr(task, "__name__", task))
                 finally:
                     close_old_connections()
 
@@ -66,12 +68,22 @@ def process_application(app_id: int, notify: bool = True):
     from apps.ai.client import AIError, is_configured
     from apps.recruiting.services import catalog
 
+    from apps.billing import service as billing
+
     app = Application.objects.select_related("campaign", "campaign__organization", "candidate").get(pk=app_id)
+    if app.status != Application.Status.SUBMITTED:
+        return
+    # 1 анализ = 1 кредит: без лимита вакансии или баланса анкета ждёт в очереди
+    if not billing.reserve(app):
+        log.info("application %s queued: no budget", app_id)
+        return
+    app.refresh_from_db()
     rescore(app)
     org = app.campaign.organization
     if not (is_configured() and org.ai_enabled and org.effective_plan().ai_enabled):
         app.ai_status = "disabled"
         app.save(update_fields=["ai_status"])
+        billing.charge(app)  # анализ по баллам сохранён — это и есть результат при выключенном ИИ
         audit("application.scored", organization=org, obj=app, actor="system", data={"version": app.scoring_version, "ai": False})
         if notify:
             _notify_new(app)
@@ -110,6 +122,13 @@ def process_application(app_id: int, notify: bool = True):
     app.ai_status = "failed" if failed else "done"
     app.ai_attempts = app.ai_attempts + 1 if failed else 0
     app.save()
+    if not failed:
+        billing.charge(app)
+    elif app.ai_attempts >= AI_MAX_ATTEMPTS:
+        log.error("AI analysis failed %s times for application %s — report by scores given without charge", app.ai_attempts, app.pk)
+        billing.release(app, final=True)
+    else:
+        billing.release(app)  # резерв снят; повторим позже и тогда спишем
     audit("application.scored", organization=org, obj=app, actor="system", data={"version": app.scoring_version, "ai": not failed})
     if notify:
         _notify_new(app)
@@ -126,7 +145,7 @@ def retry_failed_ai():
     from django.core.cache import cache
 
     cutoff = timezone.now() - timedelta(minutes=10)
-    ids = list(Application.objects.filter(ai_status="failed", ai_attempts__lt=AI_MAX_ATTEMPTS, submitted_at__lt=cutoff)
+    ids = list(Application.objects.filter(ai_status="failed", ai_attempts__lt=AI_MAX_ATTEMPTS, submitted_at__lt=cutoff, credit_state="released")
                .values_list("pk", flat=True)[:20])
     for pk in ids:
         if not cache.add(f"ai-retry:{pk}", 1, 600):  # не чаще раза в 10 минут на заявку
@@ -245,6 +264,9 @@ def run_inline_maintenance():
         close_due_campaigns()
         check_trials()
         retry_failed_ai()
+        from apps.billing.service import tick as billing_tick
+
+        billing_tick()
         from apps.health.service import tick
 
         tick()
@@ -265,3 +287,10 @@ def maybe_maintenance():
             return
         _last["t"] = now
     run_inline_maintenance()
+
+
+@shared_task
+def billing_tick():
+    from apps.billing.service import tick
+
+    return tick()

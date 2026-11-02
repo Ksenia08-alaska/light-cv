@@ -14,6 +14,7 @@ const Pool = lazy(() => import('./pages/app/Pool'));
 const Team = lazy(() => import('./pages/app/Team'));
 const Settings = lazy(() => import('./pages/app/Settings'));
 const Requests = lazy(() => import('./pages/app/Requests'));
+const BillingPage = lazy(() => import('./pages/app/Credits').then((m) => ({ default: m.BillingPage })));
 const CandidateFlow = lazy(() => import('./pages/candidate/CandidateFlow'));
 const Health = lazy(() => import('./pages/app/Health'));
 const HealthReport = lazy(() => import('./pages/app/HealthReport'));
@@ -62,6 +63,7 @@ export default function App() {
           <Route path="pool" element={<Pool />} />
           <Route path="team" element={<Team />} />
           <Route path="settings" element={<Settings />} />
+          <Route path="billing" element={<BillingPage />} />
           <Route path="requests" element={<Requests />} />
           <Route path="health" element={<Health />} />
           <Route path="audit" element={<Navigate to="/app" replace />} />

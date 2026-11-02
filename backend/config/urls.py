@@ -2,6 +2,8 @@ from django.conf import settings
 from django.contrib import admin
 from django.http import JsonResponse
 from django.urls import path
+
+from apps.billing import views as billing_views
 from django.views.static import serve
 from rest_framework_simplejwt.views import TokenRefreshView
 
@@ -22,6 +24,10 @@ api = [
     # авторизация
     path("auth/signup", acc.signup),
     path("org/package-request", acc.package_request),
+    path("billing/plans", billing_views.plans),
+    path("billing/balance", billing_views.balance),
+    path("billing/ledger", billing_views.ledger),
+    path("billing/request", billing_views.request_payment),
     path("auth/verify-email", acc.verify_email),
     path("auth/resend-verification", acc.resend_verification),
     path("auth/login", acc.LoginView.as_view()),
@@ -46,6 +52,7 @@ api = [
     path("campaigns", emp.campaigns),
     path("campaigns/<int:pk>", emp.campaign_detail),
     path("campaigns/<int:pk>/publish", emp.campaign_publish),
+    path("campaigns/<int:pk>/budget", emp.campaign_budget),
     path("campaigns/<int:pk>/close", emp.campaign_close),
     path("campaigns/<int:pk>/duplicate", emp.campaign_duplicate),
     path("campaigns/<int:pk>/roles", emp.role_create),

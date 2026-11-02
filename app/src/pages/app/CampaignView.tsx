@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Download, ExternalLink, FileSpreadsheet, Lock, Play, Search, Sparkles, Users } from 'lucide-react';
 import { api, ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import { BudgetCard } from './Credits';
 import { useI18n } from '../../lib/i18n';
 import { copy, fmtDate } from '../../lib/format';
 import { Alert, Confirm, Empty, ErrorBox, Field, Fit, IntegrityBadge, Loading, Modal, PipelineBadge, Tabs, useToast } from '../../components/ui';
@@ -128,6 +129,9 @@ export default function CampaignView() {
           {c.status === 'draft' && can('edit_campaigns') && (
             <Launch campaign={c} pending={action.isPending} onPublish={() => action.mutate('publish')} onGo={() => setTab('setup')} />
           )}
+          <div id="budget">
+            <BudgetCard campaignId={c.id} canEdit={can('edit_campaigns') && c.status !== 'closed'} />
+          </div>
           <div className="card">
             <h3>{t('camp.link')}</h3>
             <p className="small muted">{t('camp.linkHint')}</p>
@@ -378,6 +382,7 @@ function CandidatesTable({ campaign }: { campaign: any }) {
                       <b>{r.candidate}</b>
                       <div className="tiny muted">
                         {!done && t('cand.inProgress')}
+                        {r.credit_state === 'queued' && <span className="badge amber" style={{ marginLeft: 4 }}>{t('cnt.queued')}</span>}
                         {r.ai_status === 'pending' && (
                           <span className="badge blue" style={{ marginLeft: 4 }}>
                             <Sparkles size={11} />
@@ -614,7 +619,7 @@ function Setup({ campaign, onPublish, pending }: { campaign: any; onPublish: () 
 
 export function launchReady(c: any, me: any) {
   const rolesOk = c.kind === 'pool' || (c.roles.length > 0 && c.roles.every((r: any) => r.criteria_confirmed));
-  return rolesOk && !me?.user?.verification_required && !!me?.organization?.can_operate && (me?.organization?.credits?.left ?? 0) > 0;
+  return rolesOk && !me?.user?.verification_required && !!me?.organization?.can_operate;
 }
 
 function Launch({ campaign: c, onPublish, pending, onGo, dirty }: { campaign: any; onPublish: () => void; pending: boolean; onGo?: () => void; dirty?: boolean }) {
@@ -645,8 +650,9 @@ function Launch({ campaign: c, onPublish, pending, onGo, dirty }: { campaign: an
     { key: 'plan', state: me?.organization?.can_operate ? 'ok' : 'todo', text: t('check.plan'), target: undefined },
     {
       key: 'credits',
-      state: (me?.organization?.credits?.left ?? 0) > 0 ? 'ok' : 'todo',
-      text: (me?.organization?.credits?.left ?? 0) > 0 ? t('check.credits', { n: me?.organization?.credits?.left ?? 0 }) : t('check.creditsOut'),
+      state: (c.budget?.limit ?? 0) > 0 ? 'ok' : 'rec',
+      text: (c.budget?.limit ?? 0) > 0 ? t('check.credits', { n: c.budget.limit }) : t('check.creditsOut'),
+      target: 'budget',
     },
   ];
   return (

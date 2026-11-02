@@ -195,6 +195,9 @@ npm run dev
 | site | `PUBLIC_TELEGRAM` | ник для кнопок Telegram (по умолчанию `ISMAIL778899`) |
 | site | `PUBLIC_LEGAL_NAME`, `PUBLIC_LEGAL_UNP`, `PUBLIC_LEGAL_ADDRESS`, `PUBLIC_LEGAL_EMAIL`, `PUBLIC_LEGAL_PHONE` | реквизиты в юридических документах |
 | app | `VITE_TELEGRAM` | тот же ник в кабинете |
+| app | `VITE_SENTRY_DSN` | мониторинг ошибок кабинета (DSN проекта React в Sentry) |
+
+На сервере в `deploy/.env`: `SENTRY_DSN=` — DSN проекта Django в Sentry (ошибки API и фоновых задач). Без переменной мониторинг выключен.
 
 **Статистика сайта:** в проекте site → **Analytics → Enable** (Web Analytics). Сайт подключает её только после согласия посетителя в окне о cookie.
 Ссылки в рассылках делайте с метками, например `https://<сайт>/?utm_source=email&utm_campaign=nov2026` — Vercel покажет переходы,

@@ -49,7 +49,7 @@ def _bump_version(campaign: Campaign, request, what: str, rescore_all=False):
     campaign.refresh_from_db(fields=["version"])
     audit("campaign.version", organization=campaign.organization, user=request.user, obj=campaign, data={"version": campaign.version, "change": what}, request=request)
     if rescore_all:
-        for app in campaign.applications.filter(status=Application.Status.SUBMITTED):
+        for app in campaign.applications.filter(status=Application.Status.SUBMITTED, credit_state__in=["charged", "free", "legacy"]):
             rescore(app)
 
 
@@ -79,8 +79,47 @@ def campaigns(request):
             rs.is_valid(raise_exception=True)
             rs.save(campaign=c)
         apply_catalog_changes(c, request.data.get("catalog_changes") or {})
+        _initial_budget(c, request)
         audit("campaign.created", organization=request.org, user=request.user, obj=c, data={"title": c.title, "kind": c.kind}, request=request)
     return Response(CampaignSerializer(_campaign(request, c.pk)).data, status=201)
+
+
+def _initial_budget(c, request):
+    """Лимит анализов задаёт клиент при создании; если не указал — предлагаемое значение (на бесплатном старте — все анкеты)."""
+    from apps.billing import service as billing
+
+    raw = request.data.get("budget_limit")
+    try:
+        want = int(raw) if raw not in (None, "") else billing.suggested_limit(c.organization)
+    except (TypeError, ValueError):
+        raise ValidationError({"budget_limit": ["Укажите целое число"]})
+    try:
+        billing.set_budget(c, max(0, want), auto_renew=bool(request.data.get("budget_auto_renew", False)), user=request.user)
+    except billing.BillingError as e:
+        raise ValidationError({"budget_limit": [e.message], "code": e.code})
+
+
+@api_view(["GET", "PUT"])
+@permission_classes([HasOrg])
+def campaign_budget(request, pk):
+    """Лимит анализов вакансии на текущий месяц (ТЗ, раздел 4)."""
+    from apps.billing import service as billing
+
+    c = _campaign(request, pk)
+    if request.method == "PUT":
+        require(request, "edit_campaigns")
+        try:
+            limit = int(request.data.get("limit"))
+        except (TypeError, ValueError):
+            raise ValidationError({"limit": ["Укажите целое число"]})
+        try:
+            before = billing.budget(c)["limit"]
+            billing.set_budget(c, limit, auto_renew=request.data.get("auto_renew"), user=request.user)
+        except billing.BillingError as e:
+            raise ValidationError({"detail": e.message, "code": e.code})
+        audit("campaign.budget", organization=request.org, user=request.user, obj=c, data={"from": before, "to": limit}, request=request)
+    bal = billing.balance(request.org)
+    return Response({**billing.budget(c), "org": bal.as_dict(), "suggested": billing.SUGGESTED_LIMITS})
 
 
 @api_view(["GET", "PATCH", "DELETE"])
@@ -119,8 +158,6 @@ def campaign_publish(request, pk):
 
     require_verified(request)
     require_operational(org)
-    if org.applications_left() <= 0:
-        raise PaymentRequired("Анкеты закончились. Пополните пакет анкет, чтобы опубликовать кампанию.")
     plan = org.effective_plan()
     active = org.campaigns.filter(status=Campaign.Status.ACTIVE).exclude(pk=c.pk).count()
     if active >= plan.max_active_campaigns:
@@ -499,7 +536,7 @@ def _row(a: Application, role_id: str | None):
         "cv_checks": len([c for c in (a.cv_checks or []) if c.get("severity") == "check"]),
         "decision": last.decision if last else None,
         "version": a.campaign_version,
-        "ai_status": a.ai_status,
+        "ai_status": a.ai_status, "credit_state": a.credit_state,
         "anonymized": a.candidate.anonymized,
     }
 
@@ -644,7 +681,7 @@ def application_detail(request, pk):
             "anonymized": a.candidate.anonymized,
         },
         "status": a.status, "pipeline": a.pipeline, "started_at": a.started_at, "submitted_at": a.submitted_at,
-        "campaign_version": a.campaign_version, "scoring_version": a.scoring_version, "scored_at": a.scored_at, "ai_status": a.ai_status,
+        "campaign_version": a.campaign_version, "scoring_version": a.scoring_version, "scored_at": a.scored_at, "ai_status": a.ai_status, "credit_state": a.credit_state,
         "roles": [{"id": r.pk, "title": r.title, "score": (a.role_scores or {}).get(str(r.pk))} for r in roles],
         "recommended_role_id": a.recommended_role_id,
         "component_labels": {k: v[1 if lang == "en" else 0] for k, v in COMP_LABELS.items()},
@@ -741,7 +778,8 @@ def application_open_score(request, pk):
             raise ValidationError({"score": ["Оценка от 1 до 5"]})
         r.manual_score = score
     r.save(update_fields=["manual_score"])
-    rescore(a)
+    if a.credit_state in ("charged", "free", "legacy"):
+        rescore(a)
     audit("open_answer.scored", organization=request.org, user=request.user, obj=a, data={"qid": r.qid, "score": score}, request=request)
     return Response({"ok": True})
 
@@ -753,6 +791,8 @@ def application_rescore(request, pk):
     a = _app(request, pk)
     if a.status != Application.Status.SUBMITTED:
         raise ValidationError({"detail": "Кандидат ещё не завершил анкету"})
+    if a.credit_state not in ("charged", "free", "legacy"):
+        raise ValidationError({"detail": "Анкета ещё не проанализирована: увеличьте лимит анализов вакансии", "code": "queued"})
     if request.data.get("with_ai"):
         a.ai_insights = {}
         a.save(update_fields=["ai_insights"])

@@ -31,6 +31,9 @@ class HealthTest(TestCase):
         r = self.api.post("/api/auth/signup", {"company": "Acme", "full_name": "Owner One", "email": "owner@acme.test", "password": "Str0ng-Passw0rd"}, format="json")
         self.assertEqual(r.status_code, 201, r.content)
         self.api.credentials(HTTP_AUTHORIZATION="Bearer " + r.json()["access"])
+        from apps.accounts.models import Organization as _O
+
+        _O.objects.update(pulse_access=True)  # модуль подключает администратор платформы
         self.org = Membership.objects.get(user__email="owner@acme.test").organization
         # руководитель команды — отдельный пользователь кабинета
         self.boss = User.objects.create_user("lead@acme.test", "Str0ng-Passw0rd", full_name="Team Lead", email_verified=True)

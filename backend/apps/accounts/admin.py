@@ -69,18 +69,56 @@ class RiskFilter(admin.SimpleListFilter):
         return qs
 
 
+class SubscriptionInline(admin.StackedInline):
+    from apps.billing.models import Subscription as _S
+
+    model = _S
+    extra = 0
+    max_num = 1
+    fields = ("plan", "cycle", "started_at", "paid_until", "status", "note")
+    verbose_name = "Подписка (оплата вручную)"
+    verbose_name_plural = "Подписка (оплата вручную)"
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "plan":
+            kwargs["queryset"] = Plan.objects.filter(is_trial=False)
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+
+class GrantInline(admin.TabularInline):
+    from apps.billing.models import CreditGrant as _G
+
+    model = _G
+    extra = 0
+    can_delete = False
+    fields = ("source", "amount", "period_start", "expires_at", "note", "created_at")
+    readonly_fields = fields
+    verbose_name_plural = "Начисления кредитов"
+    show_change_link = False
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
 @admin.register(Organization)
 class OrganizationAdmin(admin.ModelAdmin):
-    list_display = ("name", "status_badge", "risk", "plan", "credits_left", "users", "campaigns_n", "candidates_month", "created_at")
-    list_filter = ("status", "plan", RiskFilter)
+    list_display = ("name", "status_badge", "risk", "tariff", "credits_left", "pulse_access", "users", "campaigns_n", "candidates_month", "created_at")
+    list_filter = ("status", "pulse_access", RiskFilter)
     search_fields = ("name", "memberships__user__email")
-    inlines = [MembershipInline, InvitationInline]
-    actions = ["add_20", "add_50", "add_100", "gift_3", "end_trial", "suspend", "unsuspend"]
+    inlines = [SubscriptionInline, MembershipInline, InvitationInline, GrantInline]
+    actions = ["topup_100", "topup_250", "topup_500", "topup_1000", "gift_3", "end_trial", "pulse_on", "pulse_off", "suspend", "unsuspend"]
     readonly_fields = ("created_at", "signup_ip", "signup_source", "risk_text", "expiry_notices")
 
-    @admin.display(description="Анкет осталось")
+    @admin.display(description="Кредитов доступно")
     def credits_left(self, obj):
-        return f"{obj.applications_left()} из {obj.application_credits}"
+        from apps.billing.service import balance
+
+        b = balance(obj)
+        return f"{b.available} из {b.granted}" + (f" · в очереди {b.queued}" if b.queued else "")
+
+    @admin.display(description="Тариф")
+    def tariff(self, obj):
+        return obj.effective_plan().name
 
     @admin.display(description="Проверка")
     def risk(self, obj):
@@ -91,7 +129,8 @@ class OrganizationAdmin(admin.ModelAdmin):
         return "\n".join(f["text"] for f in obj.risk_flags) if obj.risk_flags else "не найдено"
     fieldsets = (
         (None, {"fields": ("name", "country", "website")}),
-        ("Доступ и анкеты", {"fields": ("status", "plan", "application_credits", "paid_until")}),
+        ("Доступ", {"fields": ("status", "pulse_access"),
+                    "description": "Тариф и оплата — в блоке «Подписка» ниже. Пакеты кредитов — действиями в списке компаний."}),
         ("Данные и письма", {"fields": ("data_retention_days", "closed_at", "ai_enabled", "notify_new_applications", "reply_to_email")}),
         ("Проверка регистрации", {"fields": ("signup_ip", "signup_source", "risk_text")}),
         ("Для администратора", {"fields": ("admin_notes", "expiry_notices", "created_at")}),
@@ -103,11 +142,31 @@ class OrganizationAdmin(admin.ModelAdmin):
             _campaigns=Count("campaigns", distinct=True),
         )
 
+    def save_formset(self, request, form, formset, change):
+        super().save_formset(request, form, formset, change)
+        from apps.billing.models import Subscription
+
+        if formset.model is Subscription:
+            org = form.instance
+            sub = Subscription.objects.filter(organization=org).first()
+            if sub and sub.status == Subscription.Status.ACTIVE:
+                if org.status != Organization.Status.SUSPENDED:
+                    org.status = Organization.Status.ACTIVE
+                org.paid_until, org.plan = sub.paid_until, sub.plan
+                org.save(update_fields=["status", "paid_until", "plan"])
+                from apps.billing.service import ensure_grants
+
+                ensure_grants(org)
+                if any(f.has_changed() for f in formset.forms):
+                    notify.subscription_activated(org, sub)
+                audit("platform.subscription", organization=org, user=request.user, obj=org,
+                      data={"plan": sub.plan.code, "cycle": sub.cycle, "paid_until": sub.paid_until.isoformat()})
+
     @admin.display(description="Статус")
     def status_badge(self, obj):
         state = obj.access_state
-        return {"trial": "Бесплатные анкеты", "active": "Пакет оплачен", "suspended": "⛔ Заблокирована",
-                "trial_expired": "⏰ Пробный истёк", "paid_expired": "⏰ Оплата истекла", "no_credits": "⛔ Анкеты закончились"}.get(state, state)
+        return {"trial": "Бесплатный старт", "active": "Подписка", "suspended": "⛔ Заблокирована",
+                "trial_expired": "⏰ Пробный истёк", "paid_expired": "⏰ Оплата истекла", "no_credits": "⚠ Кредиты закончились"}.get(state, state)
 
     @admin.display(description="Польз.")
     def users(self, obj):
@@ -121,48 +180,70 @@ class OrganizationAdmin(admin.ModelAdmin):
     def candidates_month(self, obj):
         return obj.completed_this_month()
 
-    def _add(self, request, qs, n):
-        paid = Plan.objects.filter(is_trial=False).order_by("max_candidates_per_month").first()
+    def _topup(self, request, qs, n):
+        from apps.billing.service import topup
+
         for org in qs:
-            org.application_credits = max(org.application_credits, org.applications_used()) + n
-            if org.status != Organization.Status.SUSPENDED:
-                org.status = Organization.Status.ACTIVE
-            if not org.plan or org.plan.is_trial:
-                org.plan = paid
-            org.save()
+            topup(org, n, user=request.user, note=f"+{n} кредитов (оформлено вручную)")
             audit("platform.credits_added", organization=org, user=request.user, obj=org, data={"added": n})
             notify.credits_added(org, n)
-        self.message_user(request, f"Добавлено по {n} анкет: {qs.count()} комп.", messages.SUCCESS)
+        self.message_user(request, f"Начислено по {n} кредитов: {qs.count()} комп. Действуют до конца текущего периода.", messages.SUCCESS)
 
-    @admin.action(description="Добавить пакет: 20 анкет")
-    def add_20(self, request, qs):
-        self._add(request, qs, 20)
+    @admin.action(description="Начислить пакет: +100 кредитов ($19)")
+    def topup_100(self, request, qs):
+        self._topup(request, qs, 100)
 
-    @admin.action(description="Добавить пакет: 50 анкет")
-    def add_50(self, request, qs):
-        self._add(request, qs, 50)
+    @admin.action(description="Начислить пакет: +250 кредитов ($42)")
+    def topup_250(self, request, qs):
+        self._topup(request, qs, 250)
 
-    @admin.action(description="Добавить пакет: 100 анкет")
-    def add_100(self, request, qs):
-        self._add(request, qs, 100)
+    @admin.action(description="Начислить пакет: +500 кредитов ($74)")
+    def topup_500(self, request, qs):
+        self._topup(request, qs, 500)
+
+    @admin.action(description="Начислить пакет: +1000 кредитов ($135)")
+    def topup_1000(self, request, qs):
+        self._topup(request, qs, 1000)
 
     @admin.action(description="Подарить ещё 3 бесплатные анкеты")
     def gift_3(self, request, qs):
+        from apps.billing.models import CreditGrant
+        from apps.billing.service import _grant
+
+        from django.utils import timezone as tz
+
         for org in qs:
-            org.application_credits = max(org.application_credits, org.applications_used()) + 3
-            org.save(update_fields=["application_credits"])
+            _grant(org, CreditGrant.Source.MANUAL, 3, tz.now(), None, key=f"gift:{org.pk}:{tz.now().timestamp()}", note="Подарок: 3 анкеты", user=request.user)
             audit("platform.credits_gift", organization=org, user=request.user, obj=org, data={"added": 3})
         self.message_user(request, "Подарено по 3 анкеты", messages.SUCCESS)
 
     @admin.action(description="Забрать оставшиеся бесплатные анкеты (повторная регистрация)")
     def end_trial(self, request, qs):
+        from apps.billing.models import CreditEntry, CreditGrant
+        from apps.billing.service import balance
+
+        from django.utils import timezone as tz
+
         n = 0
         for org in qs.filter(status=Organization.Status.TRIAL):
-            org.application_credits = org.applications_used()
-            org.save(update_fields=["application_credits"])
+            left = balance(org).available
+            if left:
+                g = CreditGrant.objects.create(organization=org, source=CreditGrant.Source.MANUAL, amount=-left, period_start=tz.now(),
+                                               key=f"revoke:{org.pk}:{tz.now().timestamp()}", note="Бесплатные анкеты отозваны", created_by=request.user)
+                CreditEntry.objects.create(organization=org, grant=g, kind=CreditEntry.Kind.ADJUST, delta=-left, key=f"adjust:{g.key}", note=g.note)
             audit("platform.trial_ended", organization=org, user=request.user, obj=org)
             n += 1
         self.message_user(request, f"Бесплатные анкеты обнулены: {n}", messages.SUCCESS)
+
+    @admin.action(description="Открыть доступ к «Пульсу команды»")
+    def pulse_on(self, request, qs):
+        qs.update(pulse_access=True)
+        self.message_user(request, "Доступ к «Пульсу команды» открыт", messages.SUCCESS)
+
+    @admin.action(description="Закрыть доступ к «Пульсу команды»")
+    def pulse_off(self, request, qs):
+        qs.update(pulse_access=False)
+        self.message_user(request, "Доступ к «Пульсу команды» закрыт", messages.SUCCESS)
 
     @admin.action(description="Заблокировать доступ")
     def suspend(self, request, qs):

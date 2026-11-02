@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ClipboardList, HeartPulse, Inbox, LayoutDashboard, LogOut, Menu, Settings, Shield, Users, UsersRound } from 'lucide-react';
+import { ClipboardList, HeartPulse, Inbox, LayoutDashboard, LogOut, Menu, Settings, Shield, Users, UsersRound, Wallet } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
 import { api, API_URL } from '../lib/api';
@@ -25,8 +25,9 @@ export default function Layout() {
     { to: '/app/pool', icon: UsersRound, label: t('nav.pool') },
     { to: '/app/team', icon: Users, label: t('nav.team') },
     // «Пульс команды» видят, когда он включён; владельцу и администратору — всегда, чтобы его можно было включить
-    ...((org?.health_enabled && can('health_view')) || can('manage_org') ? [{ to: '/app/health', icon: HeartPulse, label: t('nav.health') }] : []),
+    ...(org?.pulse_access && (org?.health_enabled && can('health_view') || can('manage_org')) ? [{ to: '/app/health', icon: HeartPulse, label: t('nav.health') }] : []),
     ...(can('data_requests') ? [{ to: '/app/requests', icon: Inbox, label: t('nav.requests'), count: openReqs }] : []),
+    ...(can('manage_org') ? [{ to: '/app/billing', icon: Wallet, label: t('nav.billing') }] : []),
     { to: '/app/settings', icon: Settings, label: t('nav.settings') },
   ];
 
@@ -59,23 +60,24 @@ export default function Layout() {
           )}
         </div>
       );
-    if (org.access_state === 'trial' || (org.access_state === 'active' && org.credits.left <= 5))
-      return (
-        <div className="banner">
-          {org.credits.free ? t('cr.freeBanner', { left: org.credits.left, total: org.credits.total }) : t('cr.paidBanner', { left: org.credits.left })}
-          <span className="spacer" />
-          <NavLink className="btn sm yellow" style={{ background: 'var(--navy-800)', color: '#fff' }} to="/app/settings?tab=plan">
-            {t('cr.topUp')}
-          </NavLink>
-        </div>
-      );
+    const bal = org.billing.balance;
     if (org.access_state === 'no_credits')
       return (
         <div className="banner danger">
-          {t('cr.outBanner')}
+          {t('bl.bannerOut', { q: bal.queued })}
           <span className="spacer" />
-          <NavLink className="btn sm danger" to="/app/settings?tab=plan">
-            {t('cr.topUp')}
+          <NavLink className="btn sm danger" to="/app/billing">
+            {t('bl.open')}
+          </NavLink>
+        </div>
+      );
+    if (org.billing.is_free || (org.access_state === 'active' && bal.available <= Math.max(5, bal.granted * 0.05)))
+      return (
+        <div className="banner">
+          {org.billing.is_free ? t('bl.bannerFree', { n: bal.available }) : t('bl.banner', { n: bal.available })}
+          <span className="spacer" />
+          <NavLink className="btn sm yellow" style={{ background: 'var(--navy-800)', color: '#fff' }} to="/app/billing">
+            {t('bl.open')}
           </NavLink>
         </div>
       );

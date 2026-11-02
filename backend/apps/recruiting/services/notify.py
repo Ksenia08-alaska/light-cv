@@ -211,57 +211,91 @@ def plan_activated(org, until, what: str):
 
 
 def credits_check(org):
-    """После каждой отправленной анкеты: предупредить, когда осталась одна и когда закончились."""
+    """Общий баланс кредитов закончился — новые анализы остановлены до пополнения или нового периода."""
     from apps.accounts.models import Organization
+    from apps.billing.service import balance
 
-    left = org.applications_left()
-    if left > 1:
+    bal = balance(org)
+    if bal.available > 0:
         return
-    key = f"credits:{org.application_credits}"
-    sent = list((org.expiry_notices or {}).get(key, []))
-    when = "out" if left <= 0 else "one"
-    if when in sent:
+    key = f"credits-out:{bal.period_start:%Y%m%d}:{bal.granted}"
+    if key in (org.expiry_notices or {}):
         return
     free = org.is_free
-    if when == "one":
-        title = "Осталась 1 бесплатная анкета" if free else "Осталась 1 анкета в пакете"
-        lines = [f"В компании «{org.name}» осталась одна анкета. Следующий кандидат пройдёт её, а дальше набор приостановится.",
-                 "Чтобы не терять откликов, пополните пакет заранее — ответьте на это письмо или откройте раздел «Анкеты»."]
-    else:
-        title = "Бесплатные анкеты закончились" if free else "Анкеты в пакете закончились"
-        lines = [f"Все анкеты компании «{org.name}» использованы. Кампании, кандидаты и результаты сохранены и доступны.",
-                 "Новые кандидаты не смогут пройти анкету, пока вы не пополните пакет. Ответьте на это письмо — подберём пакет под ваш поток откликов."]
-    send_later(title, _owners(org), title=title, lines=lines,
-               button=("Пополнить анкеты", _app_link("/app/settings?tab=plan")),
+    title = "Бесплатные анализы закончились" if free else "Кредиты на анализ закончились"
+    lines = [f"В компании «{org.name}» использованы все доступные анализы. Кандидаты продолжают проходить анкеты — их ответы сохраняются в очереди.",
+             "Анализ продолжится после пополнения" + ("." if free else f" или с началом нового периода {bal.period_end:%d.%m.%Y}." if bal.period_end else ".")]
+    send_later(title, _owners(org), title=title, lines=lines, button=("Подписка и кредиты", _app_link("/app/billing")),
                reply_to=(settings.PLATFORM_NOTIFY_EMAILS or [None])[0])
-    if when == "out":
-        _platform(
-            f"Light CV: у «{org.name}» закончились {'бесплатные ' if free else ''}анкеты",
-            title=f"{org.name}: анкеты закончились",
-            lines=[f"Владелец: {', '.join(team_emails(org, ('owner',)))}", f"Использовано анкет: {org.applications_used()}",
-                   "Хороший момент написать и предложить пакет."],
-            button=("Открыть компанию в админке", _admin_link(f"accounts/organization/{org.pk}/change/")),
-        )
-    Organization.objects.filter(pk=org.pk).update(expiry_notices={**(org.expiry_notices or {}), key: sent + [when]})
+    _platform(f"Light CV: у «{org.name}» закончились {'бесплатные ' if free else ''}кредиты",
+              title=f"{org.name}: кредиты закончились",
+              lines=[f"Владелец: {', '.join(team_emails(org, ('owner',)))}", f"В очереди анкет: {bal.queued}", "Хороший момент предложить тариф или пакет."],
+              button=("Открыть компанию в админке", _admin_link(f"accounts/organization/{org.pk}/change/")))
+    Organization.objects.filter(pk=org.pk).update(expiry_notices={**(org.expiry_notices or {}), key: ["out"]})
 
 
-def package_request(org, user, size: str):
+def budget_alert(campaign, level: int, b: dict):
+    org = campaign.organization
+    if level >= 100:
+        title = f"Лимит анализов вакансии исчерпан: {campaign.title}"
+        lines = [f"Проанализировано {b['used']} из {b['limit']}. Новые анкеты сохраняются в очереди и ждут, пока вы увеличите лимит.",
+                 "Увеличить лимит можно на странице вакансии — свободные кредиты компании будут использованы без доплаты."]
+    else:
+        title = f"Использовано {level}% лимита вакансии: {campaign.title}"
+        lines = [f"Проанализировано {b['used']} из {b['limit']} анкет. Когда лимит закончится, новые анкеты будут ждать в очереди."]
+    send_later(title, _owners(org), title=title, lines=lines, button=("Открыть вакансию", _app_link(f"/app/campaigns/{campaign.pk}")))
+
+
+def credit_request(org, user, text: str):
     _platform(
-        f"Light CV: заявка на пакет анкет — {org.name}",
-        title=f"{org.name} хочет пакет: {size}",
-        lines=[f"Кто: {user.full_name} <{user.email}>", f"Использовано анкет: {org.applications_used()} из {org.application_credits}"],
+        f"Light CV: заявка — {org.name}: {text}",
+        title=f"{org.name}: {text}",
+        lines=[f"Кто: {user.full_name} <{user.email}>", "Оформите подписку или пакет в админке: Компания → Подписка / действия «Начислить пакет»."],
         button=("Открыть компанию в админке", _admin_link(f"accounts/organization/{org.pk}/change/")),
         reply_to=user.email,
     )
 
 
+def package_request(org, user, size: str):
+    credit_request(org, user, f"пакет {size}")
+
+
 def credits_added(org, n: int):
+    from apps.billing.service import balance
+
     send_later(
-        f"Пакет анкет пополнен: +{n}",
+        f"Кредиты пополнены: +{n}",
         team_emails(org, ("owner",)),
-        title=f"Добавлено анкет: {n}",
-        lines=[f"Компания «{org.name}»: теперь доступно анкет — {org.applications_left()}.", "Набор кандидатов снова открыт."],
-        button=("Открыть кабинет", _app_link("/app")),
+        title=f"Добавлено кредитов: {n}",
+        lines=[f"Компания «{org.name}»: доступно анализов — {balance(org).available}.",
+               "Чтобы анализ анкет из очереди продолжился, увеличьте лимит нужной вакансии."],
+        button=("Подписка и кредиты", _app_link("/app/billing")),
+    )
+
+
+def new_period(org, grant):
+    send_later(
+        f"Новый месяц: начислено {grant.amount} анализов — Light CV",
+        team_emails(org, ("owner",)),
+        title=f"Начислено {grant.amount} анализов",
+        lines=[f"Компания «{org.name}»: начался новый расчётный период, кредиты действуют до {timezone.localtime(grant.expires_at):%d.%m.%Y}.",
+               "Остатки прошлого месяца не переносятся. Задайте лимиты анализов для вакансий — без лимита новые анкеты будут ждать в очереди."],
+        button=("Подписка и кредиты", _app_link("/app/billing")),
+    )
+
+
+def subscription_activated(org, sub):
+    from apps.billing.service import period
+
+    start, end, _ = period(org)
+    send_later(
+        f"Тариф {sub.plan.name} подключён — Light CV",
+        team_emails(org, ("owner",)),
+        title=f"Тариф {sub.plan.name} подключён",
+        lines=[f"Компания «{org.name}»: {sub.plan.credits_per_month} анализов в месяц, текущий период до {timezone.localtime(end):%d.%m.%Y}." if end else "",
+               "Распределите кредиты по вакансиям: на странице вакансии задайте «Лимит анализов на этот месяц».",
+               "Неиспользованные кредиты не переносятся на следующий месяц." + (" Оплата за год: кредиты начисляются ежемесячно." if sub.cycle == "year" else "")],
+        button=("Подписка и кредиты", _app_link("/app/billing")),
     )
 
 

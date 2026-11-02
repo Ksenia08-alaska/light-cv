@@ -43,6 +43,10 @@ class Campaign(models.Model):
     kind = models.CharField("Тип", max_length=10, choices=Kind.choices, default=Kind.SINGLE)
     title = models.CharField("Название", max_length=200)
     description = models.TextField("Описание для кандидатов", blank=True)
+    budget_limit = models.PositiveIntegerField("Лимит анализов на текущий месяц", default=0)
+    budget_period = models.DateTimeField("Период лимита", null=True, blank=True)
+    budget_auto_renew = models.BooleanField("Восстанавливать лимит в новом месяце", default=False)
+    budget_alert = models.PositiveSmallIntegerField(default=0)  # последний отправленный уровень предупреждения: 80/95/100
     status = models.CharField("Статус", max_length=10, choices=Status.choices, default=Status.DRAFT)
     public_token = models.CharField(max_length=32, unique=True, default=public_token)
     deadline = models.DateTimeField("Дедлайн", null=True, blank=True)
@@ -240,7 +244,12 @@ class Application(models.Model):
     scoring_version = models.CharField(max_length=20, blank=True)
     scored_at = models.DateTimeField(null=True, blank=True)
     ai_status = models.CharField(max_length=20, default="none")  # none|pending|done|failed|disabled
-    ai_attempts = models.PositiveSmallIntegerField(default=0)  # сколько раз ИИ-анализ не удался (повторяем автоматически)
+    ai_attempts = models.PositiveSmallIntegerField(default=0)
+    # кредиты: none → queued (ждёт лимита) | reserved → charged; released — анализ не удался, повторим; free — отчёт по баллам без списания;
+    # legacy — анкета из старой модели пакетов
+    credit_state = models.CharField(max_length=10, default="none", db_index=True)
+    credit_grant = models.ForeignKey("billing.CreditGrant", on_delete=models.SET_NULL, null=True, blank=True, related_name="applications")
+    charged_at = models.DateTimeField(null=True, blank=True)  # сколько раз ИИ-анализ не удался (повторяем автоматически)
 
     class Meta:
         verbose_name = "Отклик / прохождение"

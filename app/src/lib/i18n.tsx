@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { HEALTH } from './i18n-health';
+import { BILLING } from './i18n-billing';
 
 export type Lang = 'ru' | 'en';
 
@@ -303,8 +304,8 @@ const D: Record<string, [string, string]> = {
   'cr.used': ['Использовано анкет', 'Questionnaires used'],
   'cr.left': ['Осталось', 'Left'],
   'cr.how': ['Анкета списывается, только когда кандидат полностью прошёл её и отправил. Начатые и брошенные анкеты не считаются.', 'A questionnaire is used only when a candidate completes and submits it. Abandoned ones don’t count.'],
-  'check.credits': ['Есть анкеты для кандидатов (осталось: {n})', 'Questionnaires available ({n} left)'],
-  'check.creditsOut': ['Анкеты закончились — пополните пакет', 'Out of questionnaires — top up'],
+  'check.credits': ['Лимит анализов на этот месяц: {n}', 'Analyses limit this month: {n}'],
+  'check.creditsOut': ['Задайте лимит анализов — без него анкеты будут ждать в очереди', 'Set an analyses limit — otherwise questionnaires will wait in the queue'],
   // категории вопросов
   'cat.motivation': ['Об условиях работы', 'Working conditions'],
   'cat.motivation.d': ['Когда кандидат готов выйти, подходит ли график и формат.', 'When the candidate can start and whether the schedule suits them.'],
@@ -672,7 +673,7 @@ const Ctx = createContext<{ lang: Lang; setLang: (l: Lang) => void; t: (k: strin
   t: (k) => k,
 });
 
-Object.assign(D, HEALTH);
+Object.assign(D, HEALTH, BILLING);
 
 function initialLang(): Lang {
   try {

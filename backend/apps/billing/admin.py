@@ -1,0 +1,43 @@
+from django.contrib import admin
+
+from .models import CreditEntry, CreditGrant, CreditRequest, Subscription
+
+
+@admin.register(Subscription)
+class SubscriptionAdmin(admin.ModelAdmin):
+    list_display = ("organization", "plan", "cycle", "started_at", "paid_until", "status")
+    list_filter = ("plan", "cycle", "status")
+    search_fields = ("organization__name",)
+
+
+@admin.register(CreditGrant)
+class CreditGrantAdmin(admin.ModelAdmin):
+    list_display = ("organization", "source", "amount", "period_start", "expires_at", "note", "created_at")
+    list_filter = ("source",)
+    search_fields = ("organization__name",)
+
+    def has_change_permission(self, request, obj=None):
+        return False  # начисления не редактируются — только новая корректировка
+
+
+@admin.register(CreditEntry)
+class CreditEntryAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "organization", "kind", "delta", "campaign", "note")
+    list_filter = ("kind",)
+    search_fields = ("organization__name",)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(CreditRequest)
+class CreditRequestAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "organization", "kind", "plan_code", "cycle", "amount", "user", "done")
+    list_filter = ("kind", "done")
+    list_editable = ("done",)

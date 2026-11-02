@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Archive, User, Users } from 'lucide-react';
 import { api, ApiError } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
+import { useAuth } from '../../lib/auth';
 import { Alert, Field, Seg } from '../../components/ui';
 import { SettingsForm } from './CampaignParts';
 import { emptyChanges, QuestionCategories, type LocalChanges } from './QuestionBank';
@@ -36,13 +37,17 @@ export default function CampaignNew() {
   const [roles, setRoles] = useState<string[]>(['']);
   const [err, setErr] = useState<ApiError | null>(null);
   const [changes, setChanges] = useState<LocalChanges>(emptyChanges());
+  const { me } = useAuth();
+  const bl = me?.organization?.billing;
+  const freeCredits = bl?.balance.free ?? 0;
+  const [budget, setBudget] = useState<string>(String(bl?.is_free ? freeCredits : Math.min(freeCredits, 100)));
 
   const create = useMutation({
     mutationFn: () => {
       const roleList = v.kind === 'pool' ? [] : (v.kind === 'team' ? roles : [roles[0] || v.title]).map((r) => r.trim()).filter(Boolean).map((title) => ({ title }));
       return api<any>('campaigns', {
         method: 'POST',
-        body: { ...v, deadline: v.deadline ? new Date(v.deadline).toISOString() : null, roles: roleList, catalog_changes: changes },
+        body: { ...v, deadline: v.deadline ? new Date(v.deadline).toISOString() : null, roles: roleList, catalog_changes: changes, budget_limit: Math.max(0, Math.min(Number(budget) || 0, freeCredits)) },
       });
     },
     onSuccess: (c) => {
@@ -130,6 +135,9 @@ export default function CampaignNew() {
                 <input className="input" type="datetime-local" value={v.deadline} onChange={(e) => setV({ ...v, deadline: e.target.value })} />
               </Field>
             )}
+            <Field label={t('bg.title')} hint={t('bg.createHint', { n: freeCredits })}>
+              <input className="input" type="number" min={0} max={freeCredits} value={budget} onChange={(e) => setBudget(e.target.value)} />
+            </Field>
             {v.kind !== 'pool' && (
               <Field label={t('wiz.responseTime')} hint={t('wiz.responseTimeHint')}>
                 <input className="input" value={v.response_time} placeholder={t('wiz.responseTimePh')} onChange={(e) => setV({ ...v, response_time: e.target.value })} />

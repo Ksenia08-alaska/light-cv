@@ -88,11 +88,18 @@ class CampaignSerializer(serializers.ModelSerializer):
 
     def get_counts(self, obj):
         apps = obj.applications.all()
-        return {"started": apps.count(), "submitted": apps.filter(status="submitted").count()}
+        return {"started": apps.count(), "submitted": apps.filter(status="submitted").count(),
+                "analyzed": apps.filter(credit_state__in=["charged", "free", "legacy"]).count(),
+                "queued": apps.filter(credit_state="queued").count(),
+                "charged": apps.filter(credit_state="charged").count()}
 
     def to_representation(self, obj):
+        from apps.billing.service import budget
+
         data = super().to_representation(obj)
         data["weights"] = obj.get_weights()
+        b = budget(obj)
+        data["budget"] = {k: b[k] for k in ("limit", "used", "reserved", "remaining", "queued", "auto_renew")}
         return data
 
     def validate_weights(self, v):

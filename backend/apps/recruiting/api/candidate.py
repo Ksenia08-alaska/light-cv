@@ -72,7 +72,7 @@ def _campaign_info(c: Campaign):
         "kind": c.kind,
         "roles": [r.title for r in c.roles.all()],
         "language": c.language,
-        "is_open": c.is_open and org.can_operate and org.applications_left() > 0,
+        "is_open": c.is_open and org.can_operate,
         "closed_reason": None if c.is_open else ("deadline" if c.status == "active" else "closed"),
         "deadline": c.deadline,
         "collect_telegram": c.collect_telegram,
@@ -160,8 +160,6 @@ def start(request, token):
         raise ValidationError({"detail": "Набор по этой ссылке завершён", "code": "closed"})
     if not org.can_operate:
         raise ValidationError({"detail": "Набор временно приостановлен", "code": "paused"})
-    if org.applications_left() <= 0:
-        raise ValidationError({"detail": "Набор временно приостановлен", "code": "limit"})
     s = StartSerializer(data=request.data)
     s.is_valid(raise_exception=True)
     d = s.validated_data
@@ -410,7 +408,8 @@ def report(request):
     if not app.scored_at:
         from apps.recruiting.tasks import rescore
 
-        rescore(app)
+        # пока анализ ждёт лимита работодателя, кандидат всё равно видит свои результаты; работодателю они откроются после анализа
+        rescore(app, save=app.credit_state not in ("queued", "none", "released"))
     lang = app.candidate.language
     return Response({"candidate": app.candidate.full_name, "organization": app.campaign.organization.name,
                      "response_time": app.campaign.response_time, **candidate_report(app, lang)})

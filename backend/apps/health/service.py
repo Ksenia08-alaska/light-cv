@@ -102,7 +102,7 @@ def tick(now=None):
     """Раз в час: закрыть истёкшие опросы, разослать напоминания, начать новый цикл в срок."""
     now = now or timezone.now()
     plan_reminders(now)
-    for s in HealthSettings.objects.filter(enabled=True).select_related("organization"):
+    for s in HealthSettings.objects.filter(enabled=True, organization__pulse_access=True).select_related("organization"):
         org = s.organization
         if org.status == "suspended":
             continue

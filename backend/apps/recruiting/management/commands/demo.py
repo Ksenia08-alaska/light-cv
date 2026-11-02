@@ -61,7 +61,19 @@ class Command(BaseCommand):
         call_command("seed")
         rnd = random.Random(2026)
         org, _ = Organization.objects.get_or_create(
-            name="Демо-компания", defaults={"status": "active", "plan": Plan.objects.get(code="business"), "application_credits": 500})
+            name="Демо-компания", defaults={"status": "active", "plan": Plan.objects.get(code="business"), "application_credits": 500, "pulse_access": True})
+        Organization.objects.filter(pk=org.pk).update(pulse_access=True)
+        from datetime import timedelta
+
+        from django.utils import timezone as tz
+
+        from apps.billing.models import Subscription
+        from apps.billing.service import ensure_grants
+
+        Subscription.objects.update_or_create(organization=org, defaults={
+            "plan": Plan.objects.get(code="business"), "cycle": "month", "started_at": tz.now() - timedelta(days=3),
+            "paid_until": tz.now() + timedelta(days=27), "status": "active", "note": "демо"})
+        ensure_grants(org)
         user, created = User.objects.get_or_create(email=email, defaults={"full_name": "Демо Владелец"})
         user.set_password(password)
         user.email_verified = True  # демо-вход без письма-подтверждения
@@ -160,6 +172,7 @@ class Command(BaseCommand):
                 for _ in range(rnd.randint(2, 5)):
                     IntegrityEvent.objects.create(session=s, kind="tab_hidden", detail={"ms": rnd.randint(2000, 60000)})
             app.ai_status = "disabled"
+            app.credit_state = "legacy"  # демо-анкеты показываются без списания кредитов
             app.save()
             rescore(app)
         self.stdout.write(self.style.SUCCESS(f"Демо готово: {email} / {password}, кандидатов: {candidates}"))

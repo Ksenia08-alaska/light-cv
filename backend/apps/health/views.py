@@ -53,7 +53,13 @@ def _visible_help(request):
     return qs.filter(cond)
 
 
+def _need_access(request):
+    if not request.org.pulse_access:
+        raise PermissionDenied("Модуль «Пульс команды» подключается по запросу. Напишите нам — включим доступ для вашей компании.")
+
+
 def _need_view(request):
+    _need_access(request)
     require(request, "health_view")
 
 
@@ -191,6 +197,7 @@ def team_plan_apply(request, pk):
 def health_settings(request):
     s = settings_for(request.org)
     if request.method == "PATCH":
+        _need_access(request)
         require(request, "manage_org")
         d = request.data
         if "enabled" in d:
@@ -223,6 +230,7 @@ def health_settings(request):
 @api_view(["POST"])
 @permission_classes([HasOrg])
 def start_now(request):
+    _need_access(request)
     require(request, "manage_org")
     s = settings_for(request.org)
     if not s.enabled:
@@ -252,6 +260,7 @@ def _member(org, user_id):
 def teams(request):
     _need_view(request)
     if request.method == "POST":
+        _need_access(request)
         require(request, "manage_org")
         name = str(request.data.get("name") or "").strip()[:120]
         if not name:
@@ -268,6 +277,7 @@ def teams(request):
 @api_view(["PATCH", "DELETE"])
 @permission_classes([HasOrg])
 def team_detail(request, pk):
+    _need_access(request)
     require(request, "manage_org")
     t = Team.objects.filter(organization=request.org, pk=pk).first()
     if not t:
@@ -342,6 +352,7 @@ def _create_employee(request, d: dict, application=None) -> Employee:
 def employees(request):
     _need_view(request)
     if request.method == "POST":
+        _need_access(request)
         require(request, "manage_org")
         rows = request.data.get("items") if isinstance(request.data.get("items"), list) else [request.data]
         created, errors = [], []
@@ -362,6 +373,7 @@ def employees(request):
 @api_view(["PATCH", "DELETE"])
 @permission_classes([HasOrg])
 def employee_detail(request, pk):
+    _need_access(request)
     require(request, "manage_org")
     e = Employee.objects.filter(organization=request.org, pk=pk).first()
     if not e:
@@ -396,6 +408,7 @@ def employee_detail(request, pk):
 @api_view(["POST"])
 @permission_classes([HasOrg])
 def employee_resend(request, pk):
+    _need_access(request)
     require(request, "manage_org")
     e = Employee.objects.filter(organization=request.org, pk=pk).first()
     if not e:
@@ -410,6 +423,7 @@ def employee_resend(request, pk):
 @permission_classes([HasOrg])
 def hire(request, application_id):
     """Кандидат нанят → сотрудник. Данные кандидата не копируются, кроме имени, почты и роли."""
+    _need_access(request)
     require(request, "manage_org")
     from apps.recruiting.models import Application
 
@@ -504,6 +518,7 @@ def signal_detail(request, pk):
 @parser_classes([MultiPartParser, FormParser, JSONParser])
 def import_preview(request):
     """Разобрать Excel/CSV или вставленный текст. Ничего не сохраняет — возвращает строки для проверки и правки."""
+    _need_access(request)
     require(request, "manage_org")
     f = request.FILES.get("file")
     if f and f.size > 5 * 1024 * 1024:
@@ -531,6 +546,7 @@ def questions(request):
     _need_view(request)
     qs = PulseQuestion.objects.filter(organization=request.org)
     if request.method == "POST":
+        _need_access(request)
         require(request, "manage_org")
         text = str(request.data.get("text") or "").strip()[:300]
         if len(text) < 8:
@@ -544,6 +560,7 @@ def questions(request):
 @api_view(["PATCH", "DELETE"])
 @permission_classes([HasOrg])
 def question_detail(request, pk):
+    _need_access(request)
     require(request, "manage_org")
     q = PulseQuestion.objects.filter(organization=request.org, pk=pk).first()
     if not q:

@@ -48,6 +48,12 @@ def _health_enabled(org) -> bool:
     return HealthSettings.objects.filter(organization=org, enabled=True).exists()
 
 
+def _billing(org):
+    from apps.billing.views import billing_payload
+
+    return billing_payload(org)
+
+
 def org_payload(org: Organization):
     plan = org.effective_plan()
     return {
@@ -56,8 +62,8 @@ def org_payload(org: Organization):
         "status": org.status,
         "access_state": org.access_state,
         "can_operate": org.can_operate,
-        "credits": {"total": org.application_credits, "used": org.applications_used(), "left": org.applications_left(),
-                    "free": org.is_free, "free_total": settings.FREE_APPLICATIONS},
+        "billing": _billing(org),
+        "pulse_access": org.pulse_access,
         "trial_ends_at": org.trial_ends_at,
         "paid_until": org.paid_until,
         "country": org.country,
@@ -66,7 +72,7 @@ def org_payload(org: Organization):
         "ai_enabled": org.ai_enabled,
         "notify_new_applications": org.notify_new_applications,
         "reply_to_email": org.reply_to_email,
-        "health_enabled": _health_enabled(org),
+        "health_enabled": org.pulse_access and _health_enabled(org),
         "plan": {
             "code": plan.code,
             "name": plan.name,

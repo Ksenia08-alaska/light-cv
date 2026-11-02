@@ -1,0 +1,603 @@
+---
+import { t, type Lang } from '../i18n';
+import { APP_URL, TELEGRAM_URL } from '../config';
+interface Props {
+  lang: Lang;
+}
+const d = t(Astro.props.lang).pricing;
+const fmt = (n: number) => n.toLocaleString('ru-RU');
+---
+
+<section class="price section" id="pricing" data-pricing>
+  <div class="price__bg" aria-hidden="true">
+    <div class="price__orb price__orb--a"></div>
+    <div class="price__orb price__orb--b"></div>
+    <div class="price__grid"></div>
+  </div>
+
+  <div class="container">
+    <div class="price__head" data-reveal>
+      <span class="kicker">{d.kicker}</span>
+      <h2 class="h2">{d.title}</h2>
+      <p class="price__lead">{d.lead}</p>
+    </div>
+
+    <div class="price__switch" role="group" aria-label={`${d.month} / ${d.year}`} data-reveal>
+      <span class="price__thumb" aria-hidden="true"></span>
+      <button type="button" class="on" data-cycle="month">{d.month}</button>
+      <button type="button" data-cycle="year">{d.year} <em>{d.save}</em></button>
+    </div>
+
+    <a class="free" href={`${APP_URL}/signup`} data-reveal>
+      <span class="free__badge">$0</span>
+      <span class="free__txt">
+        <b>{d.free.title}</b>
+        <span>{d.free.text}</span>
+      </span>
+      <span class="free__cta">{d.free.cta} →</span>
+    </a>
+
+    <div class="cards">
+      {
+        d.plans.map((p, i) => (
+          <article class:list={['card-p', { 'card-p--hot': !!p.hot }]} data-reveal style={`--d:${i * 90}ms`}>
+            {p.hot && <span class="card-p__ribbon">{p.hot}</span>}
+            <div class="card-p__name">{p.name}</div>
+            <p class="card-p__for">{p.for}</p>
+            <div class="card-p__price">
+              <span class="cur">$</span>
+              <b data-month={p.month} data-year={(p.year / 12).toFixed(2)}>{p.month}</b>
+              <span class="per">{d.perMonth}</span>
+            </div>
+            <p class="card-p__yearly" data-yearly>{d.perYearNote.replace('{total}', `$${fmt(p.year)}`)}</p>
+            <ul class="card-p__facts">
+              <li>
+                <span>{d.analyses}</span>
+                <b>{fmt(p.credits)}</b>
+              </li>
+              <li>
+                <span>{d.vacancies}</span>
+                <b>{p.vacancies}</b>
+              </li>
+              <li>
+                <span>{d.users}</span>
+                <b>{p.users}</b>
+              </li>
+            </ul>
+            <p class="card-p__per" data-month={(p.month / p.credits).toFixed(3)} data-year={(p.year / 12 / p.credits).toFixed(3)}>
+              {d.perAnalysis.replace('{p}', (p.month / p.credits).toFixed(3))}
+            </p>
+            <a class:list={['btn', 'card-p__btn', { 'btn--ghost': !p.hot }]} href={`${APP_URL}/signup`}>
+              {d.cta}
+            </a>
+          </article>
+        ))
+      }
+    </div>
+
+    <ul class="incl" data-reveal>
+      {
+        d.included.map((x) => (
+          <li>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            {x}
+          </li>
+        ))
+      }
+    </ul>
+
+    <div class="extras">
+      <div class="extra" data-reveal>
+        <div class="extra__head">
+          <b>{d.topups.title}</b>
+          <span>{d.topups.note}</span>
+        </div>
+        <div class="tops">
+          {
+            d.topups.items.map(([n, p]) => (
+              <div class="top">
+                <b>+{fmt(n)}</b>
+                <span>${p}</span>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+      <div class="extra extra--pulse" data-reveal>
+        <div class="extra__head">
+          <b>{d.pulse.title}</b>
+          <span>{d.pulse.text}</span>
+        </div>
+        <a class="extra__tg" href={TELEGRAM_URL} target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M21.9 4.3 18.7 19.4c-.2 1-.9 1.3-1.7.8l-4.8-3.5-2.3 2.2c-.3.3-.5.5-1 .5l.3-4.9 8.9-8c.4-.3-.1-.5-.6-.2L6.6 13.2 1.9 11.7c-1-.3-1-1 .2-1.5l18.4-7.1c.9-.3 1.6.2 1.4 1.2Z" /></svg>
+          {d.pulse.cta}
+        </a>
+      </div>
+    </div>
+
+    <div class="notes">{d.notes.map((n) => <p>{n}</p>)}</div>
+  </div>
+</section>
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-pricing]');
+  if (root) {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const btns = root.querySelectorAll<HTMLButtonElement>('[data-cycle]');
+    const prices = root.querySelectorAll<HTMLElement>('.card-p__price b');
+    const per = root.querySelectorAll<HTMLElement>('.card-p__per');
+    const tpl = per[0]?.textContent || '';
+    const tween = (el: HTMLElement, to: number) => {
+      const from = parseFloat(el.textContent || '0');
+      const show = (v: number) => (el.textContent = to % 1 ? v.toFixed(2) : String(Math.round(v)));
+      if (reduce) return show(to);
+      const t0 = performance.now();
+      const step = (now: number) => {
+        const k = Math.min(1, (now - t0) / 550);
+        show(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    };
+    const set = (cycle: string) => {
+      root.dataset.cycle = cycle;
+      btns.forEach((b) => b.classList.toggle('on', b.dataset.cycle === cycle));
+      prices.forEach((el) => tween(el, parseFloat(el.dataset[cycle as 'month' | 'year'] || '0')));
+      per.forEach((el) => {
+        const v = el.dataset[cycle as 'month' | 'year'] || '';
+        el.textContent = tpl.replace(/[\d.]+/, v);
+      });
+    };
+    btns.forEach((b) => b.addEventListener('click', () => set(b.dataset.cycle || 'month')));
+    // подсветка за курсором на карточках
+    root.querySelectorAll<HTMLElement>('.card-p').forEach((c) =>
+      c.addEventListener('pointermove', (e) => {
+        const r = c.getBoundingClientRect();
+        c.style.setProperty('--mx', `${e.clientX - r.left}px`);
+        c.style.setProperty('--my', `${e.clientY - r.top}px`);
+      }),
+    );
+  }
+</script>
+
+<style>
+  .price {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    background: var(--navy-950);
+    color: #fff;
+  }
+  .price__bg {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+  .price__orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(70px);
+    animation: porb 14s ease-in-out infinite alternate;
+  }
+  .price__orb--a {
+    width: 560px;
+    height: 560px;
+    left: -160px;
+    top: 10%;
+    background: rgba(14, 165, 240, 0.18);
+  }
+  .price__orb--b {
+    width: 460px;
+    height: 460px;
+    right: -120px;
+    bottom: -120px;
+    background: rgba(247, 201, 72, 0.12);
+    animation-direction: alternate-reverse;
+  }
+  @keyframes porb {
+    to {
+      transform: translate(60px, -40px) scale(1.12);
+    }
+  }
+  .price__grid {
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+    background-size: 28px 28px;
+    -webkit-mask-image: radial-gradient(60% 50% at 50% 40%, #000, transparent 75%);
+    mask-image: radial-gradient(60% 50% at 50% 40%, #000, transparent 75%);
+  }
+  .price__head {
+    max-width: 48rem;
+    margin: 0 auto;
+    text-align: center;
+  }
+  .price__head .kicker {
+    justify-content: center;
+  }
+  .price__lead {
+    margin: 1rem auto 0;
+    max-width: 40rem;
+    font-size: 1.06rem;
+    line-height: 1.6;
+    color: rgba(255, 255, 255, 0.72);
+  }
+
+  .price__switch {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: min(340px, 100%);
+    margin: clamp(1.6rem, 4vw, 2.4rem) auto 0;
+    padding: 5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--line-dark);
+  }
+  .price__thumb {
+    position: absolute;
+    top: 5px;
+    bottom: 5px;
+    left: 5px;
+    width: calc(50% - 5px);
+    border-radius: 999px;
+    background: #fff;
+    transition: transform 0.45s var(--ease);
+  }
+  [data-cycle='year'] .price__thumb {
+    transform: translateX(100%);
+  }
+  .price__switch button {
+    position: relative;
+    z-index: 1;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: 700;
+    font-size: 0.95rem;
+    padding: 10px 14px;
+    border-radius: 999px;
+    color: rgba(255, 255, 255, 0.75);
+    cursor: pointer;
+    transition: color 0.35s;
+  }
+  .price__switch button.on {
+    color: var(--navy-900);
+  }
+  .price__switch em {
+    font-style: normal;
+    margin-left: 4px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    background: var(--yellow-400);
+    color: var(--navy-900);
+  }
+
+  .free {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    max-width: 900px;
+    margin: clamp(1.4rem, 3vw, 2rem) auto 0;
+    padding: 14px 18px;
+    border-radius: 18px;
+    border: 1px dashed rgba(247, 201, 72, 0.45);
+    background: rgba(247, 201, 72, 0.06);
+    color: #fff;
+    text-decoration: none;
+    transition: background 0.3s, transform 0.3s var(--ease);
+  }
+  .free:hover {
+    background: rgba(247, 201, 72, 0.12);
+    transform: translateY(-2px);
+  }
+  .free__badge {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    background: var(--yellow-400);
+    color: var(--navy-900);
+    font-family: var(--font-display);
+    font-size: 1rem;
+  }
+  .free__txt {
+    display: grid;
+    gap: 2px;
+    flex: 1;
+  }
+  .free__txt span {
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 0.92rem;
+  }
+  .free__cta {
+    flex: none;
+    font-weight: 700;
+    color: var(--yellow-400);
+  }
+
+  .cards {
+    margin-top: clamp(1.4rem, 3vw, 2rem);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(12px, 1.6vw, 20px);
+    align-items: stretch;
+  }
+  .card-p {
+    --mx: 50%;
+    --my: 0%;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: clamp(22px, 2.6vw, 30px);
+    border-radius: 24px;
+    background:
+      radial-gradient(320px circle at var(--mx) var(--my), rgba(14, 165, 240, 0.12), transparent 60%),
+      rgba(255, 255, 255, 0.035);
+    border: 1px solid var(--line-dark);
+    transition: transform 0.45s var(--ease), border-color 0.4s, box-shadow 0.45s;
+    transition-delay: var(--d, 0ms);
+  }
+  .card-p:hover {
+    transform: translateY(-6px);
+    border-color: rgba(255, 255, 255, 0.24);
+    box-shadow: 0 30px 70px -35px rgba(0, 0, 0, 0.8);
+  }
+  .card-p--hot {
+    border-color: transparent;
+    background:
+      radial-gradient(320px circle at var(--mx) var(--my), rgba(14, 165, 240, 0.18), transparent 60%),
+      linear-gradient(180deg, rgba(14, 165, 240, 0.1), rgba(255, 255, 255, 0.03));
+  }
+  .card-p--hot::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    padding: 1.5px;
+    border-radius: inherit;
+    background: conic-gradient(from var(--a, 0deg), var(--blue-500), var(--yellow-400), var(--blue-500));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    animation: spin 6s linear infinite;
+    pointer-events: none;
+  }
+  @property --a {
+    syntax: '<angle>';
+    initial-value: 0deg;
+    inherits: false;
+  }
+  @keyframes spin {
+    to {
+      --a: 360deg;
+    }
+  }
+  .card-p__ribbon {
+    position: absolute;
+    top: -12px;
+    right: 22px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: var(--yellow-400);
+    color: var(--navy-900);
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .card-p__name {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    letter-spacing: 0.06em;
+    color: var(--blue-300);
+  }
+  .card-p__for {
+    margin: 0;
+    min-height: 2.9em;
+    color: rgba(255, 255, 255, 0.65);
+    font-size: 0.92rem;
+    line-height: 1.45;
+  }
+  .card-p__price {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    margin-top: 4px;
+  }
+  .card-p__price .cur {
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.7);
+  }
+  .card-p__price b {
+    font-family: var(--font-display);
+    font-size: clamp(2.6rem, 4.6vw, 3.4rem);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .card-p__price .per {
+    color: rgba(255, 255, 255, 0.6);
+    font-weight: 600;
+  }
+  .card-p__yearly {
+    margin: -4px 0 0;
+    font-size: 0.82rem;
+    color: var(--yellow-300);
+    max-height: 0;
+    opacity: 0;
+    overflow: hidden;
+    transition: max-height 0.4s var(--ease), opacity 0.4s;
+  }
+  [data-cycle='year'] .card-p__yearly {
+    max-height: 2em;
+    opacity: 1;
+  }
+  .card-p__facts {
+    margin: 6px 0 0;
+    padding: 14px 0 0;
+    border-top: 1px solid var(--line-dark);
+    list-style: none;
+    display: grid;
+    gap: 8px;
+    color: rgba(255, 255, 255, 0.75);
+  }
+  .card-p__facts li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px dashed rgba(255, 255, 255, 0.08);
+  }
+  .card-p__facts b {
+    color: #fff;
+    font-size: 1.05rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .card-p__per {
+    margin: 0;
+    font-size: 0.82rem;
+    color: rgba(255, 255, 255, 0.5);
+  }
+  .card-p__btn {
+    margin-top: auto;
+    justify-content: center;
+  }
+
+  .incl {
+    margin: clamp(1.4rem, 3vw, 2rem) 0 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px 26px;
+    color: rgba(255, 255, 255, 0.78);
+    font-size: 0.94rem;
+  }
+  .incl li {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .incl svg {
+    color: var(--blue-400);
+  }
+
+  .extras {
+    margin-top: clamp(1.6rem, 3.4vw, 2.4rem);
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: 14px;
+  }
+  .extra {
+    display: grid;
+    gap: 14px;
+    align-content: start;
+    padding: 20px 22px;
+    border-radius: 20px;
+    border: 1px solid var(--line-dark);
+    background: rgba(255, 255, 255, 0.03);
+  }
+  .extra__head {
+    display: grid;
+    gap: 4px;
+  }
+  .extra__head span {
+    font-size: 0.88rem;
+    color: rgba(255, 255, 255, 0.6);
+  }
+  .tops {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .top {
+    display: grid;
+    gap: 2px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.05);
+    transition: background 0.3s, transform 0.3s var(--ease);
+  }
+  .top:hover {
+    background: rgba(14, 165, 240, 0.14);
+    transform: translateY(-2px);
+  }
+  .top b {
+    font-family: var(--font-display);
+    font-size: 1.05rem;
+  }
+  .top span {
+    color: rgba(255, 255, 255, 0.65);
+    font-size: 0.88rem;
+  }
+  .extra--pulse {
+    background: linear-gradient(135deg, rgba(247, 201, 72, 0.08), rgba(255, 255, 255, 0.02));
+  }
+  .extra__tg {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-radius: 999px;
+    background: rgba(34, 158, 217, 0.18);
+    color: #fff;
+    font-weight: 700;
+    font-size: 0.9rem;
+    text-decoration: none;
+    transition: background 0.3s;
+  }
+  .extra__tg:hover {
+    background: #229ed9;
+  }
+  .notes {
+    margin-top: 1.4rem;
+    display: grid;
+    gap: 4px;
+    text-align: center;
+  }
+  .notes p {
+    margin: 0;
+    font-size: 0.82rem;
+    color: rgba(255, 255, 255, 0.45);
+  }
+
+  @media (max-width: 980px) {
+    .cards {
+      grid-template-columns: minmax(0, 1fr);
+      max-width: 520px;
+      margin-inline: auto;
+    }
+    .card-p__for {
+      min-height: 0;
+    }
+    .extras {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 560px) {
+    .free {
+      flex-wrap: wrap;
+    }
+    .free__cta {
+      width: 100%;
+    }
+    .tops {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .price__orb,
+    .card-p--hot::before {
+      animation: none;
+    }
+  }
+</style>

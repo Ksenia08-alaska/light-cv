@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     "apps.recruiting",
     "apps.ai",
     "apps.health",
+    "apps.billing",
 ]
 
 MIDDLEWARE = [
@@ -191,6 +192,7 @@ CELERY_BEAT_SCHEDULE = {
     "purge-expired-data": {"task": "apps.recruiting.tasks.purge_expired_data", "schedule": 60 * 60 * 6},
     "check-expiry": {"task": "apps.recruiting.tasks.check_trials", "schedule": 60 * 60},
     "retry-failed-ai": {"task": "apps.recruiting.tasks.retry_failed_ai", "schedule": 60 * 15},
+    "billing-tick": {"task": "apps.recruiting.tasks.billing_tick", "schedule": 60 * 60},
     "pulse-tick": {"task": "apps.health.tasks.pulse_tick", "schedule": 60 * 60},
 }
 # Без Redis задачи выполняются в отдельном потоке внутри процесса (удобно для разработки на Windows)
@@ -218,3 +220,11 @@ LOGGING = {
     "root": {"handlers": ["console"], "level": env("LOG_LEVEL", "INFO")},
     "loggers": {"django.db.backends": {"level": "WARNING"}},
 }
+
+# --- Мониторинг ошибок (Sentry): включается переменной SENTRY_DSN в deploy/.env ---
+SENTRY_DSN = env("SENTRY_DSN", "").strip()
+if SENTRY_DSN and "test" not in sys.argv:
+    from config.monitoring import init as _sentry_init
+
+    _sentry_init(SENTRY_DSN, env("SENTRY_ENVIRONMENT", "production" if not DEBUG else "development"),
+                 env("SENTRY_RELEASE", ""), float(env("SENTRY_TRACES_SAMPLE_RATE", "0")))
