@@ -14,10 +14,19 @@ from .models import HelpRequest, PulseCycle, Signal
 from .questions import HELP_TOPICS, INDEX_ORDER, INDICES
 from .service import after_value, cycles_data, history, settings_for
 
-KIND = {"drop_red": "Резкое снижение", "drop_yellow": "Снижение", "workload": "Нагрузка", "safety": "Безопасность", "participation": "Мало ответов"}
+KIND = {"drop_red": "Резкое снижение", "drop_yellow": "Снижение", "workload": "Нагрузка", "safety": "Безопасность", "participation": "Мало ответов", "plan": "План улучшений"}
 SSTATUS = {"new": "Новый", "reviewed": "Рассмотрен", "action": "Есть план", "closed": "Закрыт"}
 HSTATUS = {"new": "Новый", "in_progress": "В работе", "closed": "Решено"}
 RATE = {"ok": "достаточно для динамики", "indicative": "ориентировочно", "low": "мало для выводов", "none": "нет данных"}
+
+
+def _review(org, team, lang):
+    """Итог по команде для отчёта: что просело, сильные стороны и рекомендуемые меры (по правилам, без ИИ)."""
+    from .playbook import analyze
+
+    r = analyze(org, team, lang, use_ai=False)
+    return {"state": r["state"], "problems": r["problems"], "strengths": r["strengths"],
+            "measures": [{"title": m["title"], "check": m["check"], "source": m["source"]["name"]} for m in r["measures"]]}
 
 
 def build(org, teams, *, cycles: int = 6, help_qs=None, adaptation=None, lang: str = "ru") -> dict:
@@ -31,6 +40,7 @@ def build(org, teams, *, cycles: int = 6, help_qs=None, adaptation=None, lang: s
         team_rows.append({
             "id": t.pk, "name": t.name, "manager": str(t.manager) if t.manager_id else "", "employees": t.employees.filter(is_active=True).count(),
             "history": hist,
+            "review": _review(org, t, lang),
             "signals": [{"cycle": x.cycle.number, "kind": KIND.get(x.kind, x.kind), "kind_code": x.kind, "status_code": x.status, "index_code": x.index, "index": labels.get(x.index, ""), "value": x.value, "delta": x.delta,
                          "status": SSTATUS.get(x.status, x.status), "plan": x.action_text, "owner": x.action_owner, "due": x.action_due,
                          "after": (after_value(hist, x.index, x.cycle.number) or {}).get("indices", {}).get(x.index) if x.index else None}
@@ -84,6 +94,18 @@ def xlsx(rep: dict) -> bytes:
                         + [None if hidden else (h.get("custom") or {}).get(code) for code in rep["custom"]])
     _sheet(wb, "Динамика", ["Команда", "Опрос №", "Дата", "Ответили", "Общий индекс"] + [labels[k] for k in keys] + list(rep["custom"].values()), rows)
 
+    rows = []
+    for t in rep["teams"]:
+        rv = t.get("review") or {}
+        if rv.get("state") in (None, "no_data"):
+            continue
+        rows.append([t["name"],
+                     "; ".join(f"{p['label']} {p['value']}" + (f" ({p['delta']:+.0f})" if p["delta"] is not None else "") for p in rv["problems"]) or "в норме",
+                     "; ".join(f"{s['label']} {s['value']}" for s in rv["strengths"]),
+                     "\n".join(f"{m['title']} — {m['check']} [{m['source']}]" for m in rv["measures"])])
+    if rows:
+        _sheet(wb, "Разбор и решения", ["Команда", "Что просело", "Сильные стороны", "Рекомендуемые меры (проверка, источник)"], rows)
+
     rows = [[t["name"], x["cycle"], x["kind"], x["index"], x["value"], x["delta"], x["status"], x["plan"], x["owner"], x["due"], x["after"]]
             for t in rep["teams"] for x in t["signals"]]
     _sheet(wb, "Сигналы и планы", ["Команда", "Опрос №", "Сигнал", "Шкала", "Значение", "Изменение", "Статус", "План действий", "Ответственный", "Срок",
@@ -95,9 +117,11 @@ def xlsx(rep: dict) -> bytes:
         rows = []
         for e in rep["adaptation"]:
             for sg in e["stages"]:
+                sm = e.get("summary") or {}
                 rows.append([e["full_name"], e["team"], e["hired_at"], f"{sg['day']} дней", st.get(sg["status"], sg["status"]), sg["score"],
-                             sg["low"] or None, "да" if sg["contact"] not in ("", "none") else ""])
-        _sheet(wb, "Адаптация", ["Сотрудник", "Команда", "Дата выхода", "Этап", "Статус", "Балл 0–100", "Низких ответов", "Просил разговор"], rows)
+                             sg["low"] or None, "да" if sg["contact"] not in ("", "none") else "", sm.get("label", ""), ", ".join(sm.get("issues", []))])
+        _sheet(wb, "Адаптация", ["Сотрудник", "Команда", "Дата выхода", "Этап", "Статус", "Балл 0–100", "Низких ответов", "Просил разговор",
+                                 "Итог", "Что мешает"], rows)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()

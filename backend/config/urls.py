@@ -90,6 +90,8 @@ api = [
     path("health/teams", hv.teams),
     path("health/teams/<int:pk>", hv.team_detail),
     path("health/teams/<int:pk>/stats", hv.team_detail_stats),
+    path("health/teams/<int:pk>/plan", hv.team_plan),
+    path("health/teams/<int:pk>/plan/apply", hv.team_plan_apply),
     path("health/employees", hv.employees),
     path("health/employees/<int:pk>", hv.employee_detail),
     path("health/employees/<int:pk>/resend", hv.employee_resend),

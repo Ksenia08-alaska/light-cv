@@ -1,6 +1,7 @@
 ---
 import Logo from './Logo.astro';
 import { t, type Lang } from '../i18n';
+import { TELEGRAM, TELEGRAM_URL } from '../config';
 interface Props {
   lang: Lang;
 }
@@ -18,15 +19,16 @@ const year = new Date().getFullYear();
       </div>
       <nav class="footer__col" aria-label={d.footer.product}>
         <span>{d.footer.product}</span>
-        <a href="#pain">{d.nav.pain}</a>
         <a href="#how">{d.nav.how}</a>
+        <a href="#showcase">{d.nav.showcase}</a>
         <a href="#audience">{d.nav.audience}</a>
+        <a href="#pulse">{d.nav.pulse}</a>
       </nav>
       <nav class="footer__col" aria-label={d.footer.company}>
         <span>{d.footer.company}</span>
-        <a href="#pulse">{d.nav.pulse}</a>
-        <a href="#market">{d.nav.market}</a>
+        <a href="#science">{d.nav.market}</a>
         <a href="#demo">{d.nav.demo}</a>
+        <a href={TELEGRAM_URL} target="_blank" rel="noopener">Telegram · @{TELEGRAM}</a>
         <a href="/legal/privacy">{d.footer.privacy}</a>
         <a href="/legal/terms">{d.footer.terms}</a>
       </nav>

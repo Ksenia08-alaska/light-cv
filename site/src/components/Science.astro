@@ -1,0 +1,129 @@
+---
+import { t, type Lang } from '../i18n';
+interface Props {
+  lang: Lang;
+}
+const d = t(Astro.props.lang).science;
+---
+
+<section class="science section section--light" id="science">
+  <div class="container">
+    <div class="science__head" data-reveal>
+      <span class="kicker">{d.kicker}</span>
+      <h2 class="h2">{d.title}</h2>
+      <p class="science__lead">{d.lead}</p>
+    </div>
+    <div class="science__grid">
+      {
+        d.groups.map((g, i) => (
+          <article class="sci" data-reveal>
+            <span class="sci__num">0{i + 1}</span>
+            <h3 class="sci__title">{g.title}</h3>
+            <p class="sci__text">{g.text}</p>
+            <ul class="sci__refs">
+              {g.refs.map((r) => (
+                <li>
+                  <a href={r.u} target="_blank" rel="noopener">
+                    <span>{r.t}</span>
+                    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                      <path d="M7 17 17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </article>
+        ))
+      }
+    </div>
+    <p class="science__note" data-reveal>{d.note}</p>
+  </div>
+</section>
+
+<style>
+  .science {
+    background: var(--paper);
+  }
+  .science__head {
+    max-width: 50rem;
+  }
+  .science__lead {
+    margin: 1.1rem 0 0;
+    font-size: 1.08rem;
+    line-height: 1.6;
+    color: var(--ink-soft);
+  }
+  .science__grid {
+    margin-top: clamp(2rem, 5vw, 3.4rem);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(14px, 2vw, 22px);
+    align-items: start;
+  }
+  .sci {
+    background: #fff;
+    border: 1px solid var(--line-light);
+    border-radius: var(--radius);
+    padding: clamp(20px, 2.4vw, 28px);
+  }
+  .sci__num {
+    font-family: var(--font-display);
+    font-size: 0.85rem;
+    color: var(--blue-500);
+  }
+  .sci__title {
+    margin: 0.5rem 0 0.6rem;
+    font-size: 1.2rem;
+    color: var(--navy-900);
+  }
+  .sci__text {
+    margin: 0 0 1rem;
+    line-height: 1.55;
+    color: var(--ink-soft);
+  }
+  .sci__refs {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 2px;
+    border-top: 1px solid var(--line-light);
+    padding-top: 0.6rem;
+  }
+  .sci__refs a {
+    display: flex;
+    gap: 8px;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 7px 0;
+    font-size: 0.84rem;
+    line-height: 1.45;
+    color: var(--navy-700);
+    text-decoration: none;
+  }
+  .sci__refs a svg {
+    flex: none;
+    margin-top: 3px;
+    color: var(--blue-500);
+  }
+  .sci__refs a:hover span {
+    text-decoration: underline;
+  }
+  .science__note {
+    margin: clamp(1.8rem, 4vw, 2.6rem) 0 0;
+    max-width: 52rem;
+    font-size: 0.92rem;
+    line-height: 1.55;
+    color: var(--ink-soft);
+  }
+  @media (max-width: 1000px) {
+    .science__grid {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 680px) {
+    .science__grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

@@ -332,6 +332,7 @@ def platform_new_org(user, org):
         f"Light CV: {'⚠ возможный повтор — ' if flags else ''}новая компания — {org.name}",
         title=f"Новая компания: {org.name}",
         lines=[f"Владелец: {user.full_name} <{user.email}>", f"Страна: {org.country or '—'}", f"IP: {org.signup_ip or '—'}",
+               f"Откуда пришли: {', '.join(f'{k}={v}' for k, v in org.signup_source.items() if k.startswith('utm') or k == 'ref') or 'напрямую'}",
                f"Пробный период до {timezone.localtime(org.trial_ends_at):%d.%m.%Y}" if org.trial_ends_at else ""] + warn,
         button=("Открыть в админке", _admin_link(f"accounts/organization/{org.pk}/change/")),
     )

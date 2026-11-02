@@ -95,13 +95,20 @@ class Organization(models.Model):
     application_credits = models.PositiveIntegerField("Анкет всего (бесплатные + купленные)", default=0)
     country = models.CharField("Страна", max_length=60, blank=True)
     website = models.CharField("Сайт", max_length=200, blank=True)
-    data_retention_days = models.PositiveIntegerField("Срок хранения данных кандидатов, дней", default=180)
+    data_retention_days = models.PositiveIntegerField(
+        "Срок хранения данных кандидатов, дней", default=0,
+        help_text="0 — хранить, пока компания работает с Light CV (удаление по запросу или после прекращения договора)")
+    closed_at = models.DateTimeField(
+        "Договор прекращён", null=True, blank=True,
+        help_text="Через 30 дней после этой даты данные компании (кандидаты, сотрудники, опросы, обращения) удаляются автоматически")
     ai_enabled = models.BooleanField("Использовать ИИ", default=True)
     notify_new_applications = models.BooleanField("Письмо о каждом новом кандидате", default=True)
     reply_to_email = models.EmailField("Почта для ответов кандидатов", blank=True,
                                        help_text="Если пусто — ответ кандидата придёт тому, кто принял решение")
     expiry_notices = models.JSONField("Отправленные напоминания об окончании доступа", default=dict, blank=True)
     signup_ip = models.GenericIPAddressField("IP при регистрации", null=True, blank=True)
+    signup_source = models.JSONField("Откуда пришли (метки utm)", default=dict, blank=True,
+                                     help_text="utm_source, utm_campaign и т. д. из ссылки, по которой компания пришла на сайт")
     risk_flags = models.JSONField("Признаки повторной регистрации", default=list, blank=True)
     admin_notes = models.TextField("Заметки администратора платформы", blank=True)
     created_at = models.DateTimeField("Создана", auto_now_add=True)

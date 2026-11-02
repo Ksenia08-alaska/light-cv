@@ -67,7 +67,13 @@ function OrgTab() {
         </Field>
       </div>
       <Field label={t('settings.retention')} hint={t('settings.retentionHint')}>
-        <input className="input" type="number" min={30} max={1095} disabled={ro} value={f.data_retention_days} onChange={(e) => setF({ ...f, data_retention_days: Number(e.target.value) })} />
+        <select className="input" disabled={ro} value={f.data_retention_days} onChange={(e) => setF({ ...f, data_retention_days: Number(e.target.value) })}>
+          {[0, 180, 365, 730].concat([0, 180, 365, 730].includes(f.data_retention_days) ? [] : [f.data_retention_days]).map((d) => (
+            <option key={d} value={d}>
+              {d === 0 ? t('settings.retentionKeep') : t('settings.retentionDays', { n: d })}
+            </option>
+          ))}
+        </select>
       </Field>
       <Switch checked={f.ai_enabled} onChange={(v) => !ro && setF({ ...f, ai_enabled: v })} label={t('settings.ai')} />
       <Field label={t('settings.replyTo')} hint={t('settings.replyToHint')} error={err?.fieldError('reply_to_email')}>

@@ -111,6 +111,30 @@ export function Login() {
   );
 }
 
+/** Метки рассылки (utm_*, ref) из ссылки с сайта — запоминаем до регистрации, чтобы видеть, откуда пришла компания. */
+const SRC_KEY = 'lcv.source';
+const SRC_PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'ref'];
+function rememberSource() {
+  const q = new URLSearchParams(window.location.search);
+  const found: Record<string, string> = {};
+  SRC_PARAMS.forEach((k) => q.get(k) && (found[k] = q.get(k)!.slice(0, 120)));
+  if (Object.keys(found).length) {
+    try {
+      localStorage.setItem(SRC_KEY, JSON.stringify(found));
+    } catch {
+      /* приватный режим */
+    }
+  }
+}
+function signupSource(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(SRC_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+rememberSource();
+
 export function Signup() {
   const { t, lang } = useI18n();
   const { applyAuth } = useAuth();
@@ -121,7 +145,7 @@ export function Signup() {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     run(async () => {
-      const data = await api('auth/signup', { method: 'POST', body: { ...f, email: f.email.trim(), language: lang }, auth: false });
+      const data = await api('auth/signup', { method: 'POST', body: { ...f, email: f.email.trim(), language: lang, source: signupSource() }, auth: false });
       applyAuth(data);
       nav('/app', { replace: true });
     });

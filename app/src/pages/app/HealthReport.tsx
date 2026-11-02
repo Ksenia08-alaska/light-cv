@@ -118,6 +118,49 @@ export default function HealthReport() {
         </tbody>
       </table>
 
+      {r.teams.some((tm: any) => tm.review && tm.review.state !== 'no_data') && (
+        <>
+          <h2>{t('h.plan.title')}</h2>
+          <table className="report__table">
+            <thead>
+              <tr>
+                <th>{t('h.team')}</th>
+                <th>{t('h.plan.problems')}</th>
+                <th>{t('h.plan.measures')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.teams
+                .filter((tm: any) => tm.review && tm.review.state !== 'no_data')
+                .map((tm: any) => (
+                  <tr key={tm.id}>
+                    <td>
+                      <b>{tm.name}</b>
+                      {tm.review.strengths.length > 0 && (
+                        <div className="tiny muted">
+                          {t('h.plan.strengths')}: {tm.review.strengths.map((s: any) => `${s.label} ${s.value}`).join(', ')}
+                        </div>
+                      )}
+                    </td>
+                    <td className="small">
+                      {tm.review.problems.length
+                        ? tm.review.problems.map((p: any) => `${p.label} ${p.value}${p.delta != null ? ` (${p.delta > 0 ? '+' : '−'}${Math.abs(Math.round(p.delta))})` : ''}`).join('; ')
+                        : t('h.plan.ok')}
+                    </td>
+                    <td className="small">
+                      {tm.review.measures.map((m: any) => (
+                        <div key={m.title}>
+                          • {m.title} <span className="tiny muted">({m.source})</span>
+                        </div>
+                      ))}
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </>
+      )}
+
       {signals.length > 0 && (
         <>
           <h2>{t('h.signals')}</h2>
@@ -180,6 +223,12 @@ export default function HealthReport() {
                     <div className="tiny muted">
                       {e.team} · {t('h.adaptDays', { d: e.days })}
                     </div>
+                    {e.summary && e.summary.level !== 'none' && (
+                      <div className="tiny">
+                        <b>{t(`h.int.${e.summary.level}`)}</b>
+                        {e.summary.issues.length > 0 && ` · ${e.summary.issues.join(', ')}`}
+                      </div>
+                    )}
                   </td>
                   {e.stages.map((sg: any) => (
                     <td key={sg.day} className="small">

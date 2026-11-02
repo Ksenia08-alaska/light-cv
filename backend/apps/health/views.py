@@ -22,7 +22,7 @@ from . import importer
 from . import adaptation as adapt_mod
 from .models import AdaptationCheck, Employee, HelpRequest, PulseCycle, PulseQuestion, Signal, Team
 from .questions import HELP_RECIPIENTS, HELP_TOPICS, HELP_URGENCY, INDEX_ORDER, INDICES, index_labels
-from .service import MAX_CUSTOM, after_value, current_cycle, cycles_data, history, next_start, settings_for, start_cycle
+from .service import MAX_CUSTOM, after_value, current_cycle, cycles_data, history, last_measured, next_start, settings_for, start_cycle
 
 ALL_TEAMS_ROLES = ("owner", "admin", "psychologist")
 
@@ -133,6 +133,55 @@ def team_detail_stats(request, pk):
         custom.update({q["code"]: q["text"] for q in c.custom})
     return Response({"team": {"id": t.pk, "name": t.name}, "history": history(request.org, t.pk, limit=12), "custom": custom,
                      "min_group": settings_for(request.org).min_group, "dicts": _dicts(_lang(request))})
+
+
+
+@api_view(["GET"])
+@permission_classes([HasOrg])
+def team_plan(request, pk):
+    """Разбор команды: что просело, сильные стороны и меры из библиотеки (ИИ выбирает только из неё)."""
+    from . import playbook
+
+    _need_view(request)
+    t = _visible_teams(request).filter(pk=pk).first()
+    if not t:
+        raise NotFound("Команда не найдена")
+    return Response(playbook.analyze(request.org, t, _lang(request)))
+
+
+@api_view(["POST"])
+@permission_classes([HasOrg])
+def team_plan_apply(request, pk):
+    """Взять меру в план: попадает в сигналы команды с ответственным и сроком — дальше видно «было → стало»."""
+    from . import playbook
+
+    _need_view(request)
+    t = _visible_teams(request).filter(pk=pk).first()
+    code = str(request.data.get("code", ""))
+    if not t or code not in playbook.MEASURES:
+        raise NotFound("Мера не найдена")
+    m = playbook._measure(code, _lang(request))
+    cycle = PulseCycle.objects.filter(organization=request.org).order_by("-number").first()
+    if not cycle:
+        raise ValidationError({"detail": "Сначала проведите хотя бы один опрос"})
+    hist = history(request.org, t.pk, limit=12)
+    last = last_measured(hist, m["index"])
+    text = m["title"] + "\n" + "\n".join(f"— {s}" for s in m["steps"]) + "\n" + m["check"]
+    x = Signal.objects.filter(organization=request.org, team=t, index=m["index"]).exclude(status="closed").order_by("-created_at").first()
+    if not x:
+        if last:
+            cycle = PulseCycle.objects.filter(organization=request.org, number=last["cycle"]).first() or cycle
+        x = Signal.objects.filter(team=t, cycle=cycle, kind="plan", index=m["index"]).first() or Signal(
+            organization=request.org, team=t, cycle=cycle, kind="plan", index=m["index"],
+            value=last["indices"][m["index"]] if last else None)
+    x.action_text = text[:2000]
+    x.action_owner = str(request.data.get("owner") or x.action_owner or "")[:200]
+    x.action_due = _parse_date(request.data.get("due")) or x.action_due
+    x.status = "action"
+    x.reviewed_by, x.reviewed_at = request.user, timezone.now()
+    x.save()
+    audit("health.plan_applied", organization=request.org, user=request.user, obj=x, data={"code": code}, request=request)
+    return Response(_signal_row(x, hist), status=201)
 
 
 # ---------------- настройки и запуск ----------------
@@ -545,7 +594,8 @@ def adaptation_rows(request) -> list[dict]:
         if not checks.get(e.pk) and (today - e.hired_at).days > 21:
             continue
         out.append({"id": e.pk, "full_name": e.full_name, "team": e.team.name if e.team_id else "", "position": e.position,
-                    "hired_at": e.hired_at, "days": (today - e.hired_at).days, "stages": stages})
+                    "hired_at": e.hired_at, "days": (today - e.hired_at).days, "stages": stages, "application": e.application_id,
+                    "summary": adapt_mod.integration(list(checks.get(e.pk, {}).values()), _lang(request))})
     return out
 
 

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, FileDown, FileSpreadsheet, HeartPulse, MessageCircle, LifeBuoy, Link2, Lock, Mail, Plus, Send, Trash2, Upload, Users } from 'lucide-react';
 import { api, downloadAuthed } from '../../lib/api';
@@ -395,9 +395,107 @@ function TeamModal({ team, labels, onClose }: { team: any; labels: Record<string
           </div>
           )}
           <p className="tiny muted">{t('h.dotHelp')}</p>
+          <TeamPlan teamId={team.id} />
         </>
       )}
     </Modal>
+  );
+}
+
+function TeamPlan({ teamId }: { teamId: number }) {
+  const { t, lang } = useI18n();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const q = useQuery({ queryKey: ['health-plan', teamId, lang], queryFn: () => api<any>(`health/teams/${teamId}/plan`) });
+  const [taken, setTaken] = useState<Record<string, boolean>>({});
+  const [form, setForm] = useState<Record<string, { owner: string; due: string }>>({});
+  const apply = useMutation({
+    mutationFn: (code: string) => api(`health/teams/${teamId}/plan/apply`, { method: 'POST', body: { code, ...(form[code] || {}) } }),
+    onSuccess: (_d, code) => {
+      setTaken({ ...taken, [code]: true });
+      qc.invalidateQueries({ queryKey: ['health'] });
+      toast(t('h.plan.added'));
+    },
+    onError: (e: any) => toast(e.message, 'error'),
+  });
+  if (q.isLoading) return <Loading />;
+  if (q.error || !q.data) return null;
+  const d = q.data;
+  return (
+    <div className="hplan">
+      <h3 style={{ margin: '0 0 4px' }}>{t('h.plan.title')}</h3>
+      <p className="small muted" style={{ marginTop: 0 }}>{t('h.plan.lead')}</p>
+      {d.state === 'no_data' && <Alert kind="info">{t('h.plan.noData')}</Alert>}
+      {d.state === 'ok' && <Alert kind="ok">{t('h.plan.ok')}</Alert>}
+      {(d.problems.length > 0 || d.strengths.length > 0) && (
+        <div className="hplan__facts">
+          {d.problems.length > 0 && (
+            <div>
+              <div className="tiny muted strong">{t('h.plan.problems')}</div>
+              {d.problems.map((p: any) => (
+                <div key={p.index} className="hplan__fact">
+                  <span>{p.label}</span>
+                  <b className={`hscore ${tone(p.value)}`}>
+                    {p.value}
+                    {p.delta != null && <small> {p.delta > 0 ? '+' : '−'}{Math.abs(Math.round(p.delta))}</small>}
+                  </b>
+                </div>
+              ))}
+            </div>
+          )}
+          {d.strengths.length > 0 && (
+            <div>
+              <div className="tiny muted strong">{t('h.plan.strengths')}</div>
+              {d.strengths.map((p: any) => (
+                <div key={p.index} className="hplan__fact">
+                  <span>{p.label}</span>
+                  <b className={`hscore ${tone(p.value)}`}>{p.value}</b>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {d.measures.length > 0 && (
+        <>
+          <div className="tiny muted strong" style={{ marginTop: 12 }}>{t('h.plan.measures')}</div>
+          <div className="stack" style={{ gap: 10, marginTop: 6 }}>
+            {d.measures.map((m: any, i: number) => (
+              <div key={m.code} className="hplan__m">
+                <div className="row between" style={{ alignItems: 'flex-start', gap: 10 }}>
+                  <b>
+                    {i + 1}. {m.title}
+                  </b>
+                </div>
+                {m.why && <div className="small muted">{m.why}</div>}
+                <ol className="hplan__steps">
+                  {m.steps.map((s: string) => (
+                    <li key={s}>{s}</li>
+                  ))}
+                </ol>
+                <div className="tiny">
+                  <b>{t('h.plan.check')}:</b> {m.check}
+                </div>
+                <div className="tiny muted">
+                  {t('h.plan.source')}:{' '}
+                  <a href={m.source.url} target="_blank" rel="noreferrer">
+                    {m.source.name} ↗
+                  </a>
+                </div>
+                <div className="hplan__take">
+                  <input className="input" placeholder={t('h.plan.owner')} value={form[m.code]?.owner || ''} onChange={(e) => setForm({ ...form, [m.code]: { owner: e.target.value, due: form[m.code]?.due || '' } })} />
+                  <input className="input" type="date" aria-label={t('h.plan.due')} value={form[m.code]?.due || ''} onChange={(e) => setForm({ ...form, [m.code]: { owner: form[m.code]?.owner || '', due: e.target.value } })} />
+                  <button className="btn sm" disabled={taken[m.code] || apply.isPending} onClick={() => apply.mutate(m.code)}>
+                    {taken[m.code] ? `✓ ${t('h.plan.taken')}` : t('h.plan.take')}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="tiny muted" style={{ marginBottom: 0 }}>{d.source === 'ai' ? t('h.plan.ai') : t('h.plan.rules')}</p>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -1146,6 +1244,28 @@ function Adaptation() {
                 <div className="tiny muted">
                   {[e.position, e.team].filter(Boolean).join(' · ')} · {t('h.adaptDays', { d: e.days })}
                 </div>
+                {e.summary && (
+                  <div className="hint-int">
+                    <span className={`badge ${e.summary.level === 'settled' ? 'green' : e.summary.level === 'risk' ? 'red' : e.summary.level === 'none' ? '' : 'amber'}`}>{t(`h.int.${e.summary.level}`)}</span>
+                    {e.summary.issues.length > 0 && (
+                      <div className="tiny">
+                        <b>{t('h.int.issues')}:</b> {e.summary.issues.join(', ')}
+                      </div>
+                    )}
+                    {e.summary.actions.length > 0 && (
+                      <ul className="tiny hint-int__do">
+                        {e.summary.actions.map((a: string) => (
+                          <li key={a}>{a}</li>
+                        ))}
+                      </ul>
+                    )}
+                    {e.application && (
+                      <Link className="tiny" to={`/app/applications/${e.application}`}>
+                        {t('h.int.profile')} →
+                      </Link>
+                    )}
+                  </div>
+                )}
               </div>
               <div className="hadapt__stages">
                 {e.stages.map((sg: any) => (

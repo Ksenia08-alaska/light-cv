@@ -1,7 +1,7 @@
 ---
 import Mark from './Mark.astro';
 import { t, type Lang } from '../i18n';
-import { APP_URL } from '../config';
+import { APP_URL, TELEGRAM_URL } from '../config';
 interface Props {
   lang: Lang;
 }
@@ -41,11 +41,29 @@ const c = d.cta;
         >
       </a>
       <a class="offer__login" href={`${APP_URL}/login`}>{c.login}</a>
+      <a class="offer__tg" href={TELEGRAM_URL} target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M21.9 4.3 18.7 19.4c-.2 1-.9 1.3-1.7.8l-4.8-3.5-2.3 2.2c-.3.3-.5.5-1 .5l.3-4.9 8.9-8c.4-.3-.1-.5-.6-.2L6.6 13.2 1.9 11.7c-1-.3-1-1 .2-1.5l18.4-7.1c.9-.3 1.6.2 1.4 1.2Z"/></svg>
+        {d.contact.ask}
+      </a>
     </div>
   </div>
 </section>
 
 <style>
+  .offer__tg {
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--blue-300);
+    text-decoration: none;
+  }
+  .offer__tg:hover {
+    text-decoration: underline;
+  }
   .cta {
     --mark-gap: var(--navy-850);
     overflow: hidden;

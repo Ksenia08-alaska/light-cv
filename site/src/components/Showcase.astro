@@ -1,0 +1,211 @@
+---
+import { t, type Lang } from '../i18n';
+interface Props {
+  lang: Lang;
+}
+const lang = Astro.props.lang;
+const d = t(lang).showcase;
+const sfx = lang === 'en' ? '-en' : '';
+---
+
+<section class="show section" id="showcase" data-show>
+  <div class="container">
+    <div class="show__head" data-reveal>
+      <span class="kicker">{d.kicker}</span>
+      <h2 class="h2">{d.title}</h2>
+      <p class="show__lead">{d.lead}</p>
+    </div>
+
+    <div class="show__tabs" role="tablist" data-reveal>
+      {
+        d.tabs.map((tab, i) => (
+          <button class="show__tab" role="tab" type="button" aria-selected={i === 0 ? 'true' : 'false'} data-show-tab={tab.key}>
+            <b>{tab.title}</b>
+            <span>{tab.text}</span>
+          </button>
+        ))
+      }
+    </div>
+
+    <div class="show__stage" data-reveal>
+      {
+        d.tabs.map((tab, i) => (
+          <figure class:list={['show__pane', { on: i === 0 }]} data-show-pane={tab.key}>
+            <div class="browser">
+              <div class="browser__bar" aria-hidden="true">
+                <i></i><i></i><i></i>
+                <span>app.lightcv · {tab.title}</span>
+              </div>
+              <img src={`/shots/${tab.key}-d${sfx}.webp`} alt={tab.title} width="1200" height="750" loading="lazy" decoding="async" />
+            </div>
+            <div class="phone">
+              <img src={`/shots/${tab.key}-m${sfx}.webp`} alt={tab.title} width="390" height="844" loading="lazy" decoding="async" />
+            </div>
+          </figure>
+        ))
+      }
+    </div>
+    <p class="show__note">{d.note}</p>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-show]').forEach((root) => {
+    const tabs = root.querySelectorAll<HTMLButtonElement>('[data-show-tab]');
+    const panes = root.querySelectorAll<HTMLElement>('[data-show-pane]');
+    tabs.forEach((tab) =>
+      tab.addEventListener('click', () => {
+        const k = tab.dataset.showTab;
+        tabs.forEach((x) => x.setAttribute('aria-selected', String(x === tab)));
+        panes.forEach((p) => p.classList.toggle('on', p.dataset.showPane === k));
+      }),
+    );
+  });
+</script>
+
+<style>
+  .show {
+    background: var(--navy-950);
+    color: #fff;
+    overflow: hidden;
+  }
+  .show__head {
+    max-width: 50rem;
+  }
+  .show__lead {
+    margin: 1.1rem 0 0;
+    font-size: 1.08rem;
+    line-height: 1.6;
+    color: rgba(255, 255, 255, 0.72);
+  }
+  .show__tabs {
+    margin-top: clamp(1.8rem, 4vw, 2.8rem);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .show__tab {
+    text-align: left;
+    padding: 14px 16px;
+    border-radius: 16px;
+    border: 1px solid var(--line-dark);
+    background: rgba(255, 255, 255, 0.03);
+    color: rgba(255, 255, 255, 0.7);
+    font: inherit;
+    cursor: pointer;
+    display: grid;
+    gap: 4px;
+    transition: background 0.3s, border-color 0.3s, color 0.3s;
+  }
+  .show__tab b {
+    color: #fff;
+    font-size: 1rem;
+  }
+  .show__tab span {
+    font-size: 0.86rem;
+    line-height: 1.45;
+  }
+  .show__tab[aria-selected='true'] {
+    background: rgba(14, 165, 240, 0.12);
+    border-color: var(--blue-500);
+  }
+  .show__stage {
+    position: relative;
+    margin-top: clamp(1.4rem, 3vw, 2.2rem);
+  }
+  .show__pane {
+    margin: 0;
+    position: relative;
+    display: none;
+    padding-right: clamp(0px, 9vw, 150px);
+    padding-bottom: clamp(0px, 4vw, 60px);
+  }
+  .show__pane.on {
+    display: block;
+    animation: showIn 0.5s var(--ease) both;
+  }
+  @keyframes showIn {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+  .browser {
+    border-radius: 14px;
+    overflow: hidden;
+    background: #fff;
+    box-shadow: 0 40px 90px -30px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+  .browser__bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 14px;
+    background: #e9edf5;
+  }
+  .browser__bar i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #c7cfdd;
+  }
+  .browser__bar span {
+    margin-left: 10px;
+    padding: 3px 12px;
+    border-radius: 8px;
+    background: #fff;
+    font-size: 0.75rem;
+    color: #6b7792;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .browser img,
+  .phone img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .phone {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: clamp(150px, 19vw, 260px);
+    border-radius: 30px;
+    padding: 8px;
+    background: #0b0f1a;
+    box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.12);
+  }
+  .phone img {
+    border-radius: 23px;
+  }
+  .show__note {
+    margin: 1.4rem 0 0;
+    font-size: 0.82rem;
+    color: rgba(255, 255, 255, 0.45);
+  }
+  @media (max-width: 860px) {
+    .show__tabs {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .show__tab span {
+      display: none;
+    }
+    .show__tab[aria-selected='true'] span {
+      display: block;
+    }
+  }
+  @media (max-width: 640px) {
+    .show__pane {
+      padding: 0;
+    }
+    .browser {
+      display: none;
+    }
+    .phone {
+      position: relative;
+      margin: 0 auto;
+      width: min(300px, 82vw);
+    }
+  }
+</style>

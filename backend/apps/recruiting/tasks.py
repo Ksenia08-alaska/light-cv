@@ -187,7 +187,13 @@ def purge_expired_data():
 
     from apps.accounts.models import Organization
 
+    now = timezone.now()
     for org in Organization.objects.all():
+        if org.closed_at and org.closed_at < now - timedelta(days=30):
+            wipe_closed_org(org)
+            continue
+        if not org.data_retention_days:  # 0 — хранить, пока компания работает с нами
+            continue
         cutoff = timezone.now() - timedelta(days=org.data_retention_days)
         pool_cutoff = timezone.now() - timedelta(days=org.data_retention_days * 2)
         qs = Candidate.objects.filter(organization=org, anonymized=False, updated_at__lt=cutoff)
@@ -195,12 +201,17 @@ def purge_expired_data():
             if cand.in_pool and cand.updated_at > pool_cutoff:
                 continue
             anonymize_candidate(cand, reason="retention")
-    # «Пульс команды»: сроки хранения ответов, адаптации и обращений; журнал действий — до 3 лет
-    from apps.audit.models import AuditLog
-    from apps.health.service import purge as purge_health
 
-    purge_health()
-    AuditLog.objects.filter(created_at__lt=timezone.now() - timedelta(days=3 * 365)).delete()
+
+def wipe_closed_org(org):
+    """Договор прекращён более 30 дней назад: обезличиваем кандидатов, удаляем данные «Пульса» и журнал."""
+    from apps.audit.models import AuditLog
+    from apps.health.service import wipe_org
+
+    for cand in Candidate.objects.filter(organization=org, anonymized=False):
+        anonymize_candidate(cand, reason="contract_closed")
+    wipe_org(org)
+    AuditLog.objects.filter(organization=org).delete()
 
 
 def run_inline_maintenance():

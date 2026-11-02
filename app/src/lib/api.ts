@@ -3,6 +3,8 @@
 export const API_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || '';
 export const SITE_URL = (import.meta.env.VITE_SITE_URL as string | undefined) || '/';
 /** Ссылка на юридический документ на сайте (лендинге). */
+export const TELEGRAM = ((import.meta.env.VITE_TELEGRAM as string | undefined) || 'ISMAIL778899').replace(/^@/, '');
+export const TELEGRAM_URL = `https://t.me/${TELEGRAM}`;
 export const legalUrl = (doc: 'privacy' | 'terms' | 'candidate-consent' | 'employee-notice') => `${SITE_URL.replace(/\/$/, '')}/legal/${doc}`;
 
 const ACCESS = 'lcv.access';

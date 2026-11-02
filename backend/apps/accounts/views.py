@@ -113,6 +113,16 @@ class SignupSerializer(serializers.Serializer):
         return attrs
 
 
+
+SOURCE_KEYS = ("utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "ref", "landing", "at")
+
+
+def _clean_source(raw) -> dict:
+    """Метки рассылки из ссылки (сайт передаёт их при регистрации). Только известные ключи, короткие строки."""
+    if not isinstance(raw, dict):
+        return {}
+    return {k: str(raw[k])[:120] for k in SOURCE_KEYS if raw.get(k)}
+
 @api_view(["POST"])
 @permission_classes([AllowAny])
 @throttle_classes([AuthThrottle])
@@ -136,7 +146,7 @@ def signup(request):
         org = Organization.objects.create(
             name=d["company"], country=d.get("country", ""), plan=trial,
             status=Organization.Status.TRIAL, application_credits=settings.FREE_APPLICATIONS,
-            signup_ip=client_ip(request),
+            signup_ip=client_ip(request), signup_source=_clean_source(request.data.get("source")),
         )
         user = User.objects.create_user(email=d["email"], password=d["password"], full_name=d["full_name"], language=d["language"])
         Membership.objects.create(user=user, organization=org, role=Membership.Role.OWNER)
@@ -363,8 +373,8 @@ class OrgSerializer(serializers.ModelSerializer):
         fields = ["name", "country", "website", "data_retention_days", "ai_enabled", "notify_new_applications", "reply_to_email"]
 
     def validate_data_retention_days(self, v):
-        if not 30 <= v <= 1095:
-            raise ValidationError("От 30 до 1095 дней")
+        if v != 0 and not 30 <= v <= 1095:
+            raise ValidationError("0 (пока работаем вместе) или от 30 до 1095 дней")
         return v
 
 

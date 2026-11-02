@@ -417,22 +417,89 @@ class PreviewTest(HealthTest):
 class RetentionTest(HealthTest):
     test_full_cycle_anonymity_and_signals = test_help_routing_and_visibility = test_reminders_close_and_hire = test_hire_from_candidate = None
 
-    def test_purge_by_policy_terms(self):
+    def test_kept_while_client_and_wiped_after_contract_end(self):
         from apps.recruiting.tasks import purge_expired_data
 
         self.enable()
         t = self.team("Продажи")
         self.staff(t, 2, "s")
         self.api.post("/api/health/start")
-        old = PulseCycle.objects.get()
-        PulseCycle.objects.filter(pk=old.pk).update(starts_at=timezone.now() - timedelta(days=800), status="closed")
+        PulseCycle.objects.update(starts_at=timezone.now() - timedelta(days=2000), status="closed")
         e = Employee.objects.first()
         h = service.create_help(self.org, employee=e, data={"topic": "workload"}, anonymous=True)
-        HelpRequest.objects.filter(pk=h.pk).update(status="closed")
-        HelpRequest.objects.filter(pk=h.pk).update(updated_at=timezone.now() - timedelta(days=400))
-        fresh = service.create_help(self.org, employee=e, data={"topic": "tools"}, anonymous=True)
+        HelpRequest.objects.filter(pk=h.pk).update(status="closed", updated_at=timezone.now() - timedelta(days=2000))
+        self.assertEqual(self.org.data_retention_days, 0)
+        purge_expired_data()  # компания с нами — ничего не удаляется, даже старое
+        self.assertTrue(PulseCycle.objects.exists())
+        self.assertTrue(HelpRequest.objects.filter(pk=h.pk).exists())
+
+        self.org.closed_at = timezone.now() - timedelta(days=10)
+        self.org.save()
+        purge_expired_data()  # прекращён недавно — 30 дней на выгрузку
+        self.assertTrue(Employee.objects.filter(organization=self.org).exists())
+
+        self.org.closed_at = timezone.now() - timedelta(days=31)
+        self.org.save()
         purge_expired_data()
-        self.assertFalse(PulseCycle.objects.filter(pk=old.pk).exists())
-        self.assertFalse(HelpRequest.objects.filter(pk=h.pk).exists())
-        self.assertTrue(HelpRequest.objects.filter(pk=fresh.pk).exists())
-        self.assertTrue(Employee.objects.filter(pk=e.pk).exists())
+        self.assertFalse(PulseCycle.objects.filter(organization=self.org).exists())
+        self.assertFalse(HelpRequest.objects.filter(organization=self.org).exists())
+        self.assertFalse(Employee.objects.filter(organization=self.org).exists())
+
+
+@override_settings(TASKS_SYNC=True, REST_FRAMEWORK=NO_THROTTLE, REQUIRE_EMAIL_VERIFICATION=False, OPENROUTER_API_KEY="")
+class PlaybookTest(HealthTest):
+    test_full_cycle_anonymity_and_signals = test_help_routing_and_visibility = test_reminders_close_and_hire = test_hire_from_candidate = None
+
+    def test_plan_rules_ai_and_apply(self):
+        from unittest.mock import patch
+
+        from apps.health import playbook
+        from apps.health.models import Team
+
+        t = Team.objects.get(pk=self.team("Продажи"))
+        hist = [
+            {"cycle": 1, "date": "2026-10-01", "status": "closed", "suppressed": False, "total": 70, "indices": {"workload": 62, "safety": 80, "clarity": 70}},
+            {"cycle": 2, "date": "2026-10-15", "status": "closed", "suppressed": False, "total": 60, "indices": {"workload": 45, "safety": 82, "clarity": 58}},
+        ]
+        with patch.object(playbook, "history", return_value=hist):
+            r = playbook.analyze(self.org, t, "ru", use_ai=False)
+            self.assertEqual(r["state"], "attention")
+            self.assertEqual([p["index"] for p in r["problems"]], ["workload", "clarity"])
+            self.assertEqual(r["problems"][0]["delta"], -17)
+            self.assertEqual([m["code"] for m in r["measures"]], ["W1", "C1"])
+            self.assertTrue(all(m["source"]["url"].startswith("https://") for m in r["measures"]))
+            self.assertEqual(r["strengths"][0]["index"], "safety")
+            # ИИ может выбрать только меры из списка — чужие коды и выдуманные меры отбрасываются
+            with patch("apps.ai.client.is_configured", return_value=True), \
+                 patch("apps.ai.client.chat_json", return_value={"picks": [{"code": "XX", "why": "?"}, {"code": "W2", "why": "Нагрузка 45"}, {"code": "P1", "why": "нет такой проблемы"}]}):
+                r = playbook.analyze(self.org, t, "ru")
+            self.assertEqual(r["source"], "ai")
+            self.assertEqual([m["code"] for m in r["measures"]], ["W2"])
+
+        self.enable()
+        self.staff(t.pk, 2, "pb")
+        self.api.post("/api/health/start")
+        res = self.api.post(f"/api/health/teams/{t.pk}/plan/apply", {"code": "W1", "owner": "Руководитель", "due": "2026-12-01"}, format="json")
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertEqual(res.data["status"], "action")
+        self.assertIn("Разобрать нагрузку", res.data["action_text"])
+        again = self.api.post(f"/api/health/teams/{t.pk}/plan/apply", {"code": "W2"}, format="json")
+        self.assertEqual(again.data["id"], res.data["id"])  # та же запись плана, без дублей
+        self.assertEqual(self.api.get(f"/api/health/teams/{t.pk}/plan").status_code, 200)
+
+    def test_adaptation_integration(self):
+        from types import SimpleNamespace as N
+
+        from apps.health.adaptation import integration
+
+        now = timezone.now()
+        self.assertEqual(integration([])["level"], "none")
+        ok = integration([N(day=7, completed_at=now, score=80, low=[]), N(day=30, completed_at=now, score=85, low=[])])
+        self.assertEqual(ok["level"], "settled")
+        self.assertEqual(integration([N(day=7, completed_at=now, score=90, low=[])])["level"], "progress")  # неделя — рано
+        risk = integration([N(day=30, completed_at=now, score=78, low=[]), N(day=90, completed_at=now, score=70, low=["O90_08", "O90_05"])])
+        self.assertEqual(risk["level"], "risk")
+        self.assertEqual(risk["issues"], ["Желание остаться", "Нагрузка"])
+        self.assertEqual(len(risk["actions"]), 2)
+        drop = integration([N(day=7, completed_at=now, score=90, low=[]), N(day=30, completed_at=now, score=70, low=["O30_02"])])
+        self.assertEqual(drop["level"], "risk")

@@ -1,6 +1,7 @@
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
+import { initConsent } from './consent';
 
 gsap.registerPlugin(ScrollTrigger);
 // на телефоне при прокрутке прячется адресная строка — это не повод пересчитывать страницу (иначе рывки)
@@ -717,6 +718,7 @@ function form() {
 }
 
 /* ---------------- Запуск ---------------- */
+initConsent();
 runPreloader();
 heroSpotlight();
 manifesto();

@@ -76,7 +76,7 @@ class OrganizationAdmin(admin.ModelAdmin):
     search_fields = ("name", "memberships__user__email")
     inlines = [MembershipInline, InvitationInline]
     actions = ["add_20", "add_50", "add_100", "gift_3", "end_trial", "suspend", "unsuspend"]
-    readonly_fields = ("created_at", "signup_ip", "risk_text", "expiry_notices")
+    readonly_fields = ("created_at", "signup_ip", "signup_source", "risk_text", "expiry_notices")
 
     @admin.display(description="Анкет осталось")
     def credits_left(self, obj):
@@ -92,8 +92,8 @@ class OrganizationAdmin(admin.ModelAdmin):
     fieldsets = (
         (None, {"fields": ("name", "country", "website")}),
         ("Доступ и анкеты", {"fields": ("status", "plan", "application_credits", "paid_until")}),
-        ("Данные и письма", {"fields": ("data_retention_days", "ai_enabled", "notify_new_applications", "reply_to_email")}),
-        ("Проверка регистрации", {"fields": ("signup_ip", "risk_text")}),
+        ("Данные и письма", {"fields": ("data_retention_days", "closed_at", "ai_enabled", "notify_new_applications", "reply_to_email")}),
+        ("Проверка регистрации", {"fields": ("signup_ip", "signup_source", "risk_text")}),
         ("Для администратора", {"fields": ("admin_notes", "expiry_notices", "created_at")}),
     )
 

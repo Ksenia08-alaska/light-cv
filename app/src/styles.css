@@ -1793,9 +1793,11 @@ details.more[open] > summary::before { content: '▾'; }
   .report { padding: 0; max-width: none; }
   body { background: #fff; }
 }
+@media screen and (max-width: 1100px) {
+  .report__table { display: block; overflow-x: auto; }
+}
 @media (max-width: 760px) {
   .report { padding: 16px 12px; }
-  .report__table { display: block; overflow-x: auto; }
 }
 .pvform { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; }
 @media (max-width: 700px) { .pvform { grid-template-columns: minmax(0, 1fr); } }
@@ -1810,3 +1812,32 @@ details.more[open] > summary::before { content: '▾'; }
 .modal > .row.between > h2 { min-width: 0; flex: 1; }
 .modal > .row.between > .icon-btn { flex: none; }
 @media (max-width: 560px) { .method-foot span[aria-hidden] { display: none; } .method-foot { flex-direction: column; align-items: center; } }
+.method-refs a { color: inherit; text-decoration: none; }
+.method-refs a:hover { color: var(--blue, #0ea5f0); text-decoration: underline; }
+
+/* Приветствие при первом входе */
+.welcome-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.welcome-part { display: grid; gap: 4px; align-content: start; padding: 12px; border-radius: 14px; background: var(--bg-soft, #f4f6fb); }
+.welcome-part svg { color: var(--blue, #0ea5f0); }
+.welcome-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+@media (max-width: 640px) {
+  .welcome-parts { grid-template-columns: minmax(0, 1fr); }
+  .modal__foot { flex-wrap: wrap; }
+  .modal__foot .spacer { display: none; }
+  .modal__foot > .btn { flex: 1 1 auto; justify-content: center; }
+}
+
+/* Разбор команды */
+.hplan { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line, #e3e8f2); }
+.hplan__facts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.hplan__fact { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px dashed var(--line, #e3e8f2); font-size: 14px; }
+.hplan__fact small { font-weight: 600; opacity: .75; }
+.hplan__m { border: 1px solid var(--line, #e3e8f2); border-radius: 14px; padding: 12px 14px; display: grid; gap: 6px; }
+.hplan__steps { margin: 2px 0; padding-left: 20px; font-size: 14px; display: grid; gap: 3px; }
+.hplan__take { display: grid; grid-template-columns: minmax(0, 1fr) 150px auto; gap: 8px; margin-top: 4px; }
+.hint-int { margin-top: 8px; display: grid; gap: 4px; justify-items: start; }
+.hint-int__do { margin: 0; padding-left: 18px; }
+@media (max-width: 640px) {
+  .hplan__facts { grid-template-columns: minmax(0, 1fr); }
+  .hplan__take { grid-template-columns: minmax(0, 1fr); }
+}

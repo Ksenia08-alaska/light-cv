@@ -246,19 +246,21 @@ def _signal(cycle, team, kind, index, value, delta) -> list[Signal]:
     return [sig] if new else []
 
 
-# ---------------- сроки хранения (см. Политику обработки персональных данных) ----------------
+# ---------------- хранение данных (см. Политику обработки персональных данных) ----------------
+# Пока компания работает с Light CV, данные «Пульса», адаптации и обращений не удаляются автоматически.
+# Через CLOSED_GRACE_DAYS после прекращения договора (Organization.closed_at) удаляются все данные модуля.
 
-PULSE_KEEP_DAYS = 730        # исходные ответы «Пульса» — до 24 месяцев
-ADAPTATION_KEEP_DAYS = 730   # ответы адаптации — до 24 месяцев после прохождения
-HELP_KEEP_DAYS = 365         # обращения — до 12 месяцев после закрытия
+CLOSED_GRACE_DAYS = 30
 
 
-def purge(now=None) -> dict:
-    from .models import AdaptationCheck
+def wipe_org(org) -> dict:
+    from .models import AdaptationCheck, Employee, Signal, Team
 
-    now = now or timezone.now()
     out = {}
-    out["cycles"] = PulseCycle.objects.filter(starts_at__lt=now - timedelta(days=PULSE_KEEP_DAYS)).delete()[0]
-    out["adaptation"] = AdaptationCheck.objects.filter(completed_at__lt=now - timedelta(days=ADAPTATION_KEEP_DAYS)).delete()[0]
-    out["help"] = HelpRequest.objects.filter(status="closed", updated_at__lt=now - timedelta(days=HELP_KEEP_DAYS)).delete()[0]
+    out["cycles"] = PulseCycle.objects.filter(organization=org).delete()[0]
+    out["adaptation"] = AdaptationCheck.objects.filter(organization=org).delete()[0]
+    out["help"] = HelpRequest.objects.filter(organization=org).delete()[0]
+    out["signals"] = Signal.objects.filter(organization=org).delete()[0]
+    out["employees"] = Employee.objects.filter(organization=org).delete()[0]
+    out["teams"] = Team.objects.filter(organization=org).delete()[0]
     return out

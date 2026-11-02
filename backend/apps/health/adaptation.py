@@ -125,3 +125,65 @@ def tick(org, now=None):
         c.reminded = True
         c.save(update_fields=["reminded"])
         notify.adaptation_invite(c, reminder=True)
+
+
+# ---------------- итог: как новичок влился в команду ----------------
+# Считается по правилам (без ИИ): ответы адаптации личные. Темы — по факторам адаптации из мета-анализа
+# Bauer et al. (2007): ясность роли, уверенность в своих силах, принятие командой.
+
+THEMES = {
+    "role": (["O07_01", "O07_02", "O30_01", "O30_05"], "Ясность роли и ожиданий", "Role and expectations",
+             "Встреча с руководителем: 3–5 главных задач и критерии «хорошо сделано» на ближайший месяц",
+             "Meeting with the manager: 3–5 key tasks and “done well” criteria for the next month"),
+    "tools": (["O07_03"], "Доступы и инструменты", "Access and tools",
+              "Проверить и выдать недостающие доступы в течение 1–2 дней", "Check and grant missing access within 1–2 days"),
+    "contact": (["O07_04"], "К кому обращаться", "Whom to ask",
+                "Назначить наставника и дать список контактов по типичным вопросам", "Assign a buddy and share contacts for typical questions"),
+    "manager": (["O07_05", "O30_03", "O90_03", "O180_03"], "Обратная связь от руководителя", "Manager feedback",
+                "Встречи один на один раз в неделю в первый месяц, затем раз в 2 недели", "Weekly one-to-ones in the first month, then every 2 weeks"),
+    "team": (["O07_06", "O30_04", "O90_04", "O180_02", "O30_07"], "Принятие командой", "Team acceptance",
+             "Подключить к общим задачам с коллегами, познакомить с командой лично", "Involve in shared tasks with colleagues, introduce to the team in person"),
+    "workload": (["O30_02", "O90_05", "O180_05"], "Нагрузка", "Workload",
+                 "Пересмотреть объём задач и сроки, убрать лишнее на период адаптации", "Review task volume and deadlines, remove extras during onboarding"),
+    "training": (["O30_06"], "Знания и обучение", "Knowledge and training",
+                 "Дать обучение или наставника по задачам, где не хватает знаний", "Provide training or a mentor where knowledge is lacking"),
+    "fit": (["O90_01", "O90_02", "O90_06", "O180_01", "O180_04"], "Роль и развитие", "Role fit and growth",
+            "Обсудить, какие задачи ближе по сильным сторонам, и план развития на полгода", "Discuss tasks that fit strengths and a six-month growth plan"),
+    "stay": (["O90_07", "O90_08", "O180_06"], "Желание остаться", "Intention to stay",
+             "Разговор HR с сотрудником в ближайшую неделю: что удержит, что мешает", "HR conversation within a week: what would keep them, what gets in the way"),
+}
+CODE_THEME = {c: k for k, (codes, *_ ) in THEMES.items() for c in codes}
+
+LEVELS = {
+    "settled": ("Влился", "Settled in"),
+    "progress": ("В процессе", "Settling in"),
+    "risk": ("Есть риск ухода", "Risk of leaving"),
+    "none": ("Пока нет ответов", "No answers yet"),
+}
+
+
+def integration(checks: list, lang: str = "ru") -> dict:
+    """checks — пройденные AdaptationCheck сотрудника. Итог по последнему этапу + динамика."""
+    en = L(lang) == "en"
+    done = sorted([c for c in checks if c.completed_at and c.score is not None], key=lambda c: c.day)
+    if not done:
+        return {"level": "none", "label": LEVELS["none"][en], "issues": [], "actions": []}
+    last = done[-1]
+    prev = done[-2] if len(done) > 1 else None
+    trend = round(last.score - prev.score, 1) if prev else None
+    themes = []
+    for code in last.low or []:
+        th = CODE_THEME.get(code)
+        if th and th not in themes:
+            themes.append(th)
+    if last.score < 55 or "stay" in themes or (trend is not None and trend <= -15):
+        level = "risk"
+    elif last.score >= 75 and not themes and last.day >= 30:  # «влился» — не раньше первого месяца
+        level = "settled"
+    else:
+        level = "progress"
+    return {
+        "level": level, "label": LEVELS[level][en], "day": last.day, "score": last.score, "trend": trend,
+        "issues": [THEMES[t][2 if en else 1] for t in themes],
+        "actions": [THEMES[t][4 if en else 3] for t in themes][:3],
+    }
