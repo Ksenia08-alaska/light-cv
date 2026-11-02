@@ -9,203 +9,653 @@ const sfx = lang === 'en' ? '-en' : '';
 ---
 
 <section class="show section" id="showcase" data-show>
-  <div class="container">
+  <div class="show__bg" aria-hidden="true">
+    <div class="show__rays"></div>
+    <div class="show__grid"></div>
+    <div class="show__orb show__orb--a"></div>
+    <div class="show__orb show__orb--b"></div>
+  </div>
+
+  <div class="container show__wrap">
     <div class="show__head" data-reveal>
-      <span class="kicker">{d.kicker}</span>
-      <h2 class="h2">{d.title}</h2>
+      <div>
+        <span class="kicker">{d.kicker}</span>
+        <h2 class="h2">{d.title}</h2>
+      </div>
       <p class="show__lead">{d.lead}</p>
     </div>
 
-    <div class="show__tabs" role="tablist" data-reveal>
-      {
-        d.tabs.map((tab, i) => (
-          <button class="show__tab" role="tab" type="button" aria-selected={i === 0 ? 'true' : 'false'} data-show-tab={tab.key}>
-            <b>{tab.title}</b>
-            <span>{tab.text}</span>
-          </button>
-        ))
-      }
-    </div>
+    <div class="show__body">
+      <div class="show__tabs" role="tablist" data-reveal>
+        {
+          d.tabs.map((tab, i) => (
+            <button class="show__tab" role="tab" type="button" aria-selected={i === 0 ? 'true' : 'false'} data-show-tab={tab.key}>
+              <span class="show__num">0{i + 1}</span>
+              <span class="show__tt">
+                <b>{tab.title}</b>
+                <span>{tab.text}</span>
+              </span>
+              <i class="show__bar" aria-hidden="true"></i>
+            </button>
+          ))
+        }
+        <span class="show__live"><i></i>{d.live}</span>
+      </div>
 
-    <div class="show__stage" data-reveal>
-      {
-        d.tabs.map((tab, i) => (
-          <figure class:list={['show__pane', { on: i === 0 }]} data-show-pane={tab.key}>
-            <div class="browser">
-              <div class="browser__bar" aria-hidden="true">
-                <i></i><i></i><i></i>
-                <span>app.lightcv · {tab.title}</span>
+      <div class="show__stage" data-reveal data-show-stage>
+        <div class="show__spot" aria-hidden="true"></div>
+        {
+          d.tabs.map((tab, i) => (
+            <figure class:list={['show__pane', { on: i === 0 }]} data-show-pane={tab.key}>
+              <div class="device">
+                <div class="device__lid">
+                  <span class="device__cam" aria-hidden="true"></span>
+                  <div class="device__screen" data-screen data-lenis-prevent tabindex="0" aria-label={`${tab.title} — ${d.scroll}`}>
+                    <picture>
+                      <source media="(max-width: 899px)" srcset={`/shots/${tab.key}-m${sfx}.webp`} />
+                      <img src={`/shots/${tab.key}-d${sfx}.webp`} alt={tab.title} loading="lazy" decoding="async" />
+                    </picture>
+                  </div>
+                  <span class="device__hint" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 5v14M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                    {d.scroll}
+                  </span>
+                </div>
+                <div class="device__base" aria-hidden="true"></div>
               </div>
-              <img src={`/shots/${tab.key}-d${sfx}.webp`} alt={tab.title} width="1200" height="750" loading="lazy" decoding="async" />
-            </div>
-            <div class="phone">
-              <img src={`/shots/${tab.key}-m${sfx}.webp`} alt={tab.title} width="390" height="844" loading="lazy" decoding="async" />
-            </div>
-          </figure>
-        ))
-      }
+              {tab.tips.map((tip, j) => (
+                <span class={`tip tip--${j}`}>
+                  <i aria-hidden="true">{j === 0 ? '✓' : '★'}</i>
+                  {tip}
+                </span>
+              ))}
+            </figure>
+          ))
+        }
+      </div>
     </div>
     <p class="show__note">{d.note}</p>
   </div>
 </section>
 
 <script>
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   document.querySelectorAll<HTMLElement>('[data-show]').forEach((root) => {
-    const tabs = root.querySelectorAll<HTMLButtonElement>('[data-show-tab]');
+    const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-show-tab]'));
     const panes = root.querySelectorAll<HTMLElement>('[data-show-pane]');
-    tabs.forEach((tab) =>
+    const stage = root.querySelector<HTMLElement>('[data-show-stage]');
+    let idx = 0;
+    let auto = !reduce;
+    let timer = 0;
+    let raf = 0;
+    let visible = false;
+    const DURATION = 9000;
+    const screenOf = (i: number) => panes[i]?.querySelector<HTMLElement>('[data-screen]') || null;
+    // экран кабинета медленно прокручивается сам, пока посетитель не начал листать
+    const glide = (el: HTMLElement | null) => {
+      cancelAnimationFrame(raf);
+      if (!el || !auto) return;
+      el.scrollTop = 0;
+      const start = performance.now() + 900;
+      const run = (now: number) => {
+        const max = el.scrollHeight - el.clientHeight;
+        if (max > 0 && now > start) {
+          const k = Math.min(1, (now - start) / (DURATION - 1600));
+          const ease = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+          el.scrollTop = ease * max * 0.85;
+        }
+        if (auto && now - start < DURATION) raf = requestAnimationFrame(run);
+      };
+      raf = requestAnimationFrame(run);
+    };
+    const stop = () => {
+      if (!auto) return;
+      auto = false;
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+      root.classList.remove('is-auto');
+      root.classList.add('touched');
+    };
+    const show = (i: number) => {
+      idx = (i + tabs.length) % tabs.length;
+      const k = tabs[idx].dataset.showTab;
+      tabs.forEach((x, j) => x.setAttribute('aria-selected', String(j === idx)));
+      panes.forEach((p) => p.classList.toggle('on', p.dataset.showPane === k));
+      root.style.setProperty('--dur', auto ? `${DURATION}ms` : '0ms');
+      root.classList.toggle('is-auto', auto);
+      window.clearTimeout(timer);
+      const sc = screenOf(idx);
+      if (sc && !auto) sc.scrollTop = 0;
+      if (auto && visible) {
+        glide(sc);
+        timer = window.setTimeout(() => show(idx + 1), DURATION);
+      }
+    };
+    tabs.forEach((tab, i) =>
       tab.addEventListener('click', () => {
-        const k = tab.dataset.showTab;
-        tabs.forEach((x) => x.setAttribute('aria-selected', String(x === tab)));
-        panes.forEach((p) => p.classList.toggle('on', p.dataset.showPane === k));
+        stop();
+        show(i);
       }),
     );
+    panes.forEach((p) => {
+      const sc = p.querySelector<HTMLElement>('[data-screen]');
+      ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach((ev) => sc?.addEventListener(ev, stop, { passive: true }));
+    });
+    const io = new IntersectionObserver(
+      ([e]) => {
+        visible = e.isIntersecting;
+        if (visible) {
+          stage?.classList.add('in');
+          show(idx);
+        } else {
+          window.clearTimeout(timer);
+          cancelAnimationFrame(raf);
+        }
+      },
+      { threshold: 0.3 },
+    );
+    io.observe(root);
+    // мягкая подсветка за курсором
+    if (stage && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+      stage.addEventListener('pointermove', (e) => {
+        const r = stage.getBoundingClientRect();
+        stage.style.setProperty('--mx', `${e.clientX - r.left}px`);
+        stage.style.setProperty('--my', `${e.clientY - r.top}px`);
+      });
+    }
   });
 </script>
 
 <style>
   .show {
+    position: relative;
+    overflow: hidden;
     background: var(--navy-950);
     color: #fff;
-    overflow: hidden;
+    isolation: isolate;
   }
+  .show__bg {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+  .show__rays {
+    position: absolute;
+    inset: 0;
+    background: conic-gradient(
+      from 115deg at 0% 0%,
+      transparent 0deg,
+      rgba(247, 201, 72, 0.1) 7deg,
+      transparent 15deg,
+      rgba(14, 165, 240, 0.08) 26deg,
+      transparent 36deg,
+      rgba(247, 201, 72, 0.06) 48deg,
+      transparent 60deg
+    );
+    animation: rays 14s ease-in-out infinite alternate;
+    transform-origin: 0 0;
+  }
+  @keyframes rays {
+    to {
+      transform: rotate(4deg);
+      opacity: 0.7;
+    }
+  }
+  .show__grid {
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px);
+    background-size: 26px 26px;
+    -webkit-mask-image: radial-gradient(70% 60% at 70% 60%, #000, transparent 75%);
+    mask-image: radial-gradient(70% 60% at 70% 60%, #000, transparent 75%);
+  }
+  .show__orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(60px);
+  }
+  .show__orb--a {
+    width: 520px;
+    height: 520px;
+    right: -120px;
+    top: 18%;
+    background: rgba(14, 165, 240, 0.22);
+    animation: orb 12s ease-in-out infinite alternate;
+  }
+  .show__orb--b {
+    width: 380px;
+    height: 380px;
+    left: 20%;
+    bottom: -160px;
+    background: rgba(247, 201, 72, 0.12);
+    animation: orb 15s ease-in-out infinite alternate-reverse;
+  }
+  @keyframes orb {
+    to {
+      transform: translate(-60px, 40px) scale(1.1);
+    }
+  }
+
   .show__head {
-    max-width: 50rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    gap: 18px 48px;
+    align-items: end;
   }
   .show__lead {
-    margin: 1.1rem 0 0;
-    font-size: 1.08rem;
+    margin: 0;
+    font-size: 1.05rem;
     line-height: 1.6;
     color: rgba(255, 255, 255, 0.72);
   }
-  .show__tabs {
-    margin-top: clamp(1.8rem, 4vw, 2.8rem);
+
+  .show__body {
+    margin-top: clamp(2rem, 4vw, 3.2rem);
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(240px, 0.32fr) minmax(0, 1fr);
+    gap: clamp(20px, 3vw, 44px);
+    align-items: center;
+  }
+  .show__tabs {
+    display: grid;
     gap: 10px;
+    align-content: center;
   }
   .show__tab {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    gap: 14px;
     text-align: left;
-    padding: 14px 16px;
-    border-radius: 16px;
+    padding: 16px 18px;
+    border-radius: 18px;
     border: 1px solid var(--line-dark);
     background: rgba(255, 255, 255, 0.03);
-    color: rgba(255, 255, 255, 0.7);
+    color: rgba(255, 255, 255, 0.65);
     font: inherit;
     cursor: pointer;
+    transition: background 0.4s, border-color 0.4s, color 0.4s, transform 0.4s var(--ease);
+  }
+  .show__tab:hover {
+    border-color: rgba(255, 255, 255, 0.22);
+  }
+  .show__num {
+    font-family: var(--font-display);
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.4);
+    padding-top: 3px;
+  }
+  .show__tt {
     display: grid;
     gap: 4px;
-    transition: background 0.3s, border-color 0.3s, color 0.3s;
   }
-  .show__tab b {
+  .show__tt b {
     color: #fff;
-    font-size: 1rem;
+    font-size: 1.02rem;
   }
-  .show__tab span {
+  .show__tt span {
     font-size: 0.86rem;
     line-height: 1.45;
+    display: none;
   }
   .show__tab[aria-selected='true'] {
-    background: rgba(14, 165, 240, 0.12);
-    border-color: var(--blue-500);
+    background: linear-gradient(135deg, rgba(14, 165, 240, 0.18), rgba(14, 165, 240, 0.04));
+    border-color: rgba(14, 165, 240, 0.7);
+    color: rgba(255, 255, 255, 0.8);
+    transform: translateX(6px);
   }
+  .show__tab[aria-selected='true'] .show__num {
+    color: var(--yellow-400);
+  }
+  .show__tab[aria-selected='true'] .show__tt span {
+    display: block;
+  }
+  .show__bar {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    width: 100%;
+    background: linear-gradient(90deg, var(--blue-500), var(--yellow-400));
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+  }
+  .is-auto .show__tab[aria-selected='true'] .show__bar {
+    animation: bar var(--dur, 6000ms) linear forwards;
+  }
+  @keyframes bar {
+    to {
+      transform: scaleX(1);
+    }
+  }
+  .show__live {
+    margin-top: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.55);
+  }
+  .show__live i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.6);
+    animation: live 1.8s infinite;
+  }
+  @keyframes live {
+    70% {
+      box-shadow: 0 0 0 9px rgba(34, 197, 94, 0);
+    }
+    100% {
+      box-shadow: 0 0 0 0 rgba(34, 197, 94, 0);
+    }
+  }
+
   .show__stage {
     position: relative;
-    margin-top: clamp(1.4rem, 3vw, 2.2rem);
+    perspective: 1600px;
+    --mx: 50%;
+    --my: 40%;
+  }
+  .show__spot {
+    position: absolute;
+    inset: -40px;
+    z-index: 0;
+    background: radial-gradient(420px circle at var(--mx) var(--my), rgba(14, 165, 240, 0.18), transparent 60%);
+    pointer-events: none;
   }
   .show__pane {
-    margin: 0;
     position: relative;
+    z-index: 1;
+    margin: 0;
     display: none;
-    padding-right: clamp(0px, 9vw, 150px);
-    padding-bottom: clamp(0px, 4vw, 60px);
+    padding: 0 0 clamp(0px, 2vw, 24px);
+    transform: rotateX(12deg) rotateY(-6deg) scale(0.96);
+    transform-origin: 50% 100%;
+    transition: transform 1.2s var(--ease);
+  }
+  .show__stage.in .show__pane {
+    transform: none;
   }
   .show__pane.on {
     display: block;
-    animation: showIn 0.5s var(--ease) both;
+    animation: paneIn 0.7s var(--ease) both;
   }
-  @keyframes showIn {
+  @keyframes paneIn {
     from {
       opacity: 0;
-      transform: translateY(12px);
+      filter: blur(6px);
     }
   }
-  .browser {
-    border-radius: 14px;
-    overflow: hidden;
-    background: #fff;
-    box-shadow: 0 40px 90px -30px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  /* Устройство: ноутбук на компьютере, телефон на телефоне — по ширине экрана посетителя */
+  .device {
+    position: relative;
+    margin: 0 auto;
+    max-width: 960px;
   }
-  .browser__bar {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 10px 14px;
-    background: #e9edf5;
+  .device__lid {
+    position: relative;
+    padding: 2.4% 2.4% 2.8%;
+    border-radius: 22px 22px 8px 8px;
+    background: linear-gradient(180deg, #1b2130, #0c0f17);
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.14),
+      inset 0 0 0 2px rgba(0, 0, 0, 0.6),
+      0 60px 120px -40px rgba(0, 0, 0, 0.9),
+      0 0 90px -20px rgba(14, 165, 240, 0.35);
   }
-  .browser__bar i {
-    width: 10px;
-    height: 10px;
+  .device__cam {
+    position: absolute;
+    top: 1.05%;
+    left: 50%;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
-    background: #c7cfdd;
+    transform: translateX(-50%);
+    background: #2c3446;
+    box-shadow: inset 0 0 0 2px #121722;
   }
-  .browser__bar span {
-    margin-left: 10px;
-    padding: 3px 12px;
-    border-radius: 8px;
-    background: #fff;
-    font-size: 0.75rem;
-    color: #6b7792;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .device__screen {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    border-radius: 6px;
+    background: #f4f6fb;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(10, 22, 51, 0.25) transparent;
+    outline: none;
   }
-  .browser img,
-  .phone img {
+  .device__screen:focus-visible {
+    box-shadow: 0 0 0 3px var(--blue-500);
+  }
+  .device__screen img {
     display: block;
     width: 100%;
     height: auto;
   }
-  .phone {
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    width: clamp(150px, 19vw, 260px);
-    border-radius: 30px;
-    padding: 8px;
-    background: #0b0f1a;
-    box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.12);
+  .device__base {
+    position: relative;
+    height: clamp(10px, 1.6vw, 18px);
+    margin: 0 -7%;
+    border-radius: 0 0 22px 22px;
+    background: linear-gradient(180deg, #d9dee8 0%, #a9b2c3 55%, #6f7889 100%);
+    box-shadow: 0 30px 50px -20px rgba(0, 0, 0, 0.8);
   }
-  .phone img {
-    border-radius: 23px;
+  .device__base::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 16%;
+    height: 45%;
+    transform: translateX(-50%);
+    border-radius: 0 0 10px 10px;
+    background: linear-gradient(180deg, #8d96a8, #b7bfcd);
+  }
+  .device__hint {
+    position: absolute;
+    left: 50%;
+    bottom: 7%;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: rgba(8, 20, 48, 0.82);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #fff;
+    font-size: 0.8rem;
+    font-weight: 700;
+    pointer-events: none;
+    white-space: nowrap;
+    transition: opacity 0.4s;
+    animation: hint 2.4s ease-in-out infinite;
+  }
+  .touched .device__hint {
+    opacity: 0;
+  }
+  @keyframes hint {
+    50% {
+      transform: translate(-50%, 4px);
+    }
+  }
+  @keyframes float {
+    50% {
+      transform: translateY(-10px);
+    }
+  }
+  .tip {
+    position: absolute;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: rgba(8, 20, 48, 0.72);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.7);
+    font-size: 0.86rem;
+    font-weight: 700;
+    white-space: nowrap;
+    animation:
+      tipIn 0.8s var(--ease) both,
+      float 7s ease-in-out infinite;
+  }
+  .tip i {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    font-style: normal;
+    font-size: 0.75rem;
+    background: #22c55e;
+    color: #fff;
+  }
+  .tip--0 {
+    right: -18px;
+    top: 9%;
+    animation-delay: 0.35s, 0.35s;
+  }
+  .tip--1 {
+    left: -26px;
+    bottom: 16%;
+    animation-delay: 0.6s, 1.6s;
+  }
+  .tip--1 i {
+    background: var(--yellow-400);
+    color: var(--navy-900);
+  }
+  @keyframes tipIn {
+    from {
+      opacity: 0;
+      transform: translateY(14px) scale(0.94);
+    }
   }
   .show__note {
-    margin: 1.4rem 0 0;
-    font-size: 0.82rem;
-    color: rgba(255, 255, 255, 0.45);
+    margin: 1.6rem 0 0;
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.4);
   }
-  @media (max-width: 860px) {
-    .show__tabs {
+
+  @media (max-width: 1100px) {
+    .show__body {
       grid-template-columns: minmax(0, 1fr);
     }
-    .show__tab span {
+    .show__tabs {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .show__tab[aria-selected='true'] {
+      transform: none;
+    }
+    .show__live {
       display: none;
     }
-    .show__tab[aria-selected='true'] span {
-      display: block;
+    .tip--0 {
+      right: 0;
+    }
+    .tip--1 {
+      left: 0;
+    }
+  }
+  @media (max-width: 860px) {
+    .show__head {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .show__tabs {
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      grid-auto-columns: max-content;
+      overflow-x: auto;
+      scrollbar-width: none;
+      margin-inline: calc(-1 * var(--gutter));
+      padding-inline: var(--gutter);
+    }
+    .show__tabs::-webkit-scrollbar {
+      display: none;
+    }
+    .show__tab {
+      padding: 12px 16px;
+    }
+    .show__tab .show__tt span {
+      display: none !important;
+    }
+  }
+  @media (max-width: 899px) {
+    .device {
+      width: min(300px, 78vw);
+    }
+    .device__lid {
+      padding: 10px;
+      border-radius: 46px;
+    }
+    .device__cam {
+      top: 20px;
+      width: 30%;
+      height: 22px;
+      border-radius: 14px;
+      background: #05070c;
+      box-shadow: none;
+      z-index: 2;
+    }
+    .device__screen {
+      aspect-ratio: 390 / 844;
+      border-radius: 36px;
+      scrollbar-width: none;
+    }
+    .device__screen::-webkit-scrollbar {
+      display: none;
+    }
+    .device__base {
+      display: none;
+    }
+    .device__hint {
+      bottom: 5%;
     }
   }
   @media (max-width: 640px) {
     .show__pane {
       padding: 0;
+      transform: none;
     }
-    .browser {
+    .tip {
+      font-size: 0.78rem;
+      padding: 8px 12px;
+    }
+    .show__pane {
+      padding: 22px 0;
+    }
+    .tip--0 {
+      left: 0;
+      right: auto;
+      top: 0;
+    }
+    .tip--1 {
       display: none;
     }
-    .phone {
-      position: relative;
-      margin: 0 auto;
-      width: min(300px, 82vw);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .show__rays,
+    .show__orb,
+    .device__hint,
+    .tip,
+    .show__live i {
+      animation: none !important;
+    }
+    .show__pane {
+      transform: none;
+      transition: none;
     }
   }
 </style>
