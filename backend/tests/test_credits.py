@@ -212,3 +212,17 @@ class CreditsTest(FullFlowTest):
             oa.save_formset(admin_request(), type("F", (), {"instance": org})(), fs, True)
         org.refresh_from_db()
         self.assertFalse(org.can_operate)
+
+    @override_settings(PLATFORM_NOTIFY_EMAILS=[])
+    def test_plan_request_reaches_admins_without_notify_setting(self):
+        from apps.accounts.models import User
+
+        User.objects.create_superuser(email="owner@lightcv.test", password="x-Strong-123", full_name="Root")
+        self.signup(email="req@acme.test")
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self.api.post("/api/billing/request", {"kind": "plan", "plan": "pro", "cycle": "year"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        sent = [m for m in mail.outbox if "owner@lightcv.test" in m.to]
+        self.assertTrue(sent and "PRO" in sent[0].subject and "за год" in sent[0].subject)
+        self.assertEqual(sent[0].reply_to, ["req@acme.test"])

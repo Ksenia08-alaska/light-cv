@@ -13,12 +13,16 @@
 
 from __future__ import annotations
 
+import logging
+
 from django.conf import settings
 from django.utils import timezone
 
 from .mail import send_later
 
 ROLES_FOR_NEWS = ("owner", "admin", "recruiter")
+
+log = logging.getLogger(__name__)
 
 
 def _app_link(path: str) -> str:
@@ -39,9 +43,22 @@ def campaign_emails(campaign) -> list[str]:
     return own or team_emails(campaign.organization)
 
 
-def _platform(subject: str, **kw):
+def platform_emails() -> list[str]:
+    """Кому пишем о заявках: PLATFORM_NOTIFY_EMAILS, а если не задано — всем активным администраторам платформы."""
     if settings.PLATFORM_NOTIFY_EMAILS:
-        send_later(subject, settings.PLATFORM_NOTIFY_EMAILS, **kw)
+        return list(settings.PLATFORM_NOTIFY_EMAILS)
+    from apps.accounts.models import User
+
+    emails = list(User.objects.filter(is_superuser=True, is_active=True).exclude(email="").values_list("email", flat=True))
+    if not emails:
+        log.error("PLATFORM_NOTIFY_EMAILS не задан и нет администраторов — письмо о заявке некому отправить")
+    return emails
+
+
+def _platform(subject: str, **kw):
+    to = platform_emails()
+    if to:
+        send_later(subject, to, **kw)
 
 
 # ---------------- компания ----------------
