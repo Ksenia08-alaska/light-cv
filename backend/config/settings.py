@@ -131,11 +131,11 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # --- API ---
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework_simplejwt.authentication.JWTAuthentication"],
+    "DEFAULT_AUTHENTICATION_CLASSES": ["apps.accounts.jwt.DeviceJWTAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.AnonRateThrottle"],
-    "DEFAULT_THROTTLE_RATES": {"anon": "600/hour", "auth": "20/min", "candidate": "1200/hour"},
+    "DEFAULT_THROTTLE_RATES": {"anon": "600/hour", "auth": "20/min", "authpoll": "40/min", "candidate": "1200/hour"},
     "EXCEPTION_HANDLER": "apps.accounts.exceptions.exception_handler",
 }
 SIMPLE_JWT = {

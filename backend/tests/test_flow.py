@@ -29,7 +29,7 @@ def best_option(qid, good=True):
     return scores.index(pick(scores))
 
 
-@override_settings(TASKS_SYNC=True, OPENROUTER_API_KEY="", REST_FRAMEWORK={
+@override_settings(TASKS_SYNC=True, OPENROUTER_API_KEY="", REQUIRE_EMAIL_VERIFICATION=False, REST_FRAMEWORK={
     **__import__("django.conf").conf.settings.REST_FRAMEWORK, "DEFAULT_THROTTLE_CLASSES": [], "DEFAULT_THROTTLE_RATES": {"anon": None, "auth": None, "candidate": None}})
 class FullFlowTest(TestCase):
     def setUp(self):
@@ -253,11 +253,15 @@ class FullFlowTest(TestCase):
 
     def test_password_reset_and_suspend(self):
         self.signup()
-        r = APIClient().post("/api/auth/password-reset", {"email": "owner@acme.test"}, format="json")
+        with self.captureOnCommitCallbacks(execute=True):
+            r = APIClient().post("/api/auth/password-reset", {"email": "owner@acme.test", "device": "d" * 20}, format="json")
         self.assertEqual(r.status_code, 200)
-        link = [l for l in mail.outbox[-1].body.split() if "/reset/" in l][0]
-        uid, token = link.rstrip("/").split("/")[-2:]
-        r = APIClient().post("/api/auth/password-reset/confirm", {"uid": uid, "token": token, "password": "N3w-Strong-Pass"}, format="json")
+        import re as _re
+
+        code = _re.search(r"Ваш код: (\d{6})", mail.outbox[-1].body).group(1)
+        cid = r.json()["challenge"]["id"]
+        APIClient().post("/api/auth/code/verify", {"id": cid, "code": code, "device": "d" * 20}, format="json")
+        r = APIClient().post("/api/auth/code/password", {"id": cid, "device": "d" * 20, "password": "N3w-Strong-Pass"}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
         Organization.objects.update(status="suspended")
         r = APIClient().post("/api/auth/login", {"email": "owner@acme.test", "password": "N3w-Strong-Pass"}, format="json")

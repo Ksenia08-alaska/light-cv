@@ -228,9 +228,12 @@ def anonymize_candidate(candidate: Candidate, user=None, reason="request"):
 def purge_expired_data():
     from datetime import timedelta
 
-    from apps.accounts.models import Organization
+    from apps.accounts.models import AuthCode, Device, Organization
 
     now = timezone.now()
+    # служебные данные входа: коды старше 30 дней, отключённые устройства старше 180 дней
+    AuthCode.objects.filter(created_at__lt=now - timedelta(days=30)).delete()
+    Device.objects.filter(revoked_at__lt=now - timedelta(days=180)).delete()
     for org in Organization.objects.all():
         if org.closed_at and org.closed_at < now - timedelta(days=30):
             wipe_closed_org(org)

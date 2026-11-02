@@ -1,4 +1,5 @@
 import secrets
+import uuid
 from datetime import timedelta
 
 from django.conf import settings
@@ -240,3 +241,60 @@ class Invitation(models.Model):
     @property
     def is_valid(self):
         return self.accepted_at is None and self.expires_at > timezone.now()
+
+
+class Device(models.Model):
+    """Устройство (браузер), с которого пользователь входил и подтвердил вход кодом из письма.
+
+    * Вход с известного устройства — без кода; с нового — только после подтверждения по почте.
+    * Токены входа привязаны к устройству (sid + epoch): «Выйти» на устройстве или «Отключить» его
+      в настройках сразу делает старые токены недействительными.
+    """
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="devices", verbose_name="Пользователь")
+    key_hash = models.CharField(max_length=64, db_index=True)
+    name = models.CharField("Устройство", max_length=120, blank=True)
+    ip = models.GenericIPAddressField("IP", null=True, blank=True)
+    created_at = models.DateTimeField("Первый вход", auto_now_add=True)
+    last_seen = models.DateTimeField("Последняя активность", auto_now_add=True)
+    epoch = models.PositiveIntegerField(default=0)  # +1 при выходе: старые токены недействительны, устройство остаётся знакомым
+    revoked_at = models.DateTimeField("Отключено", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Устройство входа"
+        verbose_name_plural = "Устройства входа"
+        ordering = ["-last_seen"]
+
+    def __str__(self):
+        return f"{self.user} — {self.name or 'устройство'}"
+
+
+class AuthCode(models.Model):
+    """Код подтверждения из письма: регистрация, вход с нового устройства, восстановление пароля."""
+
+    class Purpose(models.TextChoices):
+        SIGNUP = "signup", "Регистрация"
+        LOGIN = "login", "Вход с нового устройства"
+        RESET = "reset", "Восстановление пароля"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="auth_codes")
+    purpose = models.CharField("Для чего", max_length=10, choices=Purpose.choices)
+    code_hash = models.CharField(max_length=64)
+    link_hash = models.CharField(max_length=64, db_index=True)
+    device_hash = models.CharField(max_length=64)
+    device_name = models.CharField(max_length=120, blank=True)
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField("Создан", auto_now_add=True)
+    sent_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField("Действует до")
+    sends = models.PositiveSmallIntegerField(default=1)
+    attempts = models.PositiveSmallIntegerField("Попыток ввода", default=0)
+    confirmed_at = models.DateTimeField("Подтверждён", null=True, blank=True)
+    confirmed_via = models.CharField(max_length=10, blank=True)  # code / link
+    used_at = models.DateTimeField("Использован", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Код подтверждения"
+        verbose_name_plural = "Коды подтверждения"
+        ordering = ["-created_at"]

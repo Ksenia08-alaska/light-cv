@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { HEALTH } from './i18n-health';
 import { BILLING } from './i18n-billing';
+import { AUTHX } from './i18n-auth';
 
 export type Lang = 'ru' | 'en';
 
@@ -68,8 +69,8 @@ const D: Record<string, [string, string]> = {
   'auth.privacyDoc': ['политику обработки персональных данных', 'personal data policy'],
   'auth.passwordHint': ['Минимум 8 символов, не только цифры', 'At least 8 characters, not only digits'],
   'auth.forgotTitle': ['Восстановление пароля', 'Reset password'],
-  'auth.forgotSub': ['Пришлём ссылку для смены пароля на вашу почту.', 'We will email you a link to reset your password.'],
-  'auth.send': ['Отправить ссылку', 'Send link'],
+  'auth.forgotSub': ['Пришлём код подтверждения на вашу почту.', 'We will email you a confirmation code.'],
+  'auth.send': ['Получить код', 'Get code'],
   'auth.sent': ['Если такой email зарегистрирован, письмо уже в пути.', 'If this email is registered, the message is on its way.'],
   'auth.resetTitle': ['Новый пароль', 'New password'],
   'auth.setPassword': ['Сохранить пароль', 'Save password'],
@@ -673,7 +674,7 @@ const Ctx = createContext<{ lang: Lang; setLang: (l: Lang) => void; t: (k: strin
   t: (k) => k,
 });
 
-Object.assign(D, HEALTH, BILLING);
+Object.assign(D, HEALTH, BILLING, AUTHX);
 
 function initialLang(): Lang {
   try {

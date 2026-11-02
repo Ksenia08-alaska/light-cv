@@ -78,6 +78,51 @@ def verify_email(user, link: str):
     )
 
 
+def auth_code(user, purpose: str, code: str, link: str, device: str = "", ip: str | None = None):
+    """Код подтверждения: регистрация, вход с нового устройства, восстановление пароля."""
+    ru = user.language != "en"
+    when = timezone.localtime().strftime("%d.%m.%Y %H:%M")
+    where = " · ".join(x for x in (device, ip or "") if x)
+    T = {
+        "signup": ("Код подтверждения регистрации", "Подтвердите регистрацию", "Подтвердить регистрацию",
+                   "Confirm your sign-up", "Confirm your sign-up", "Confirm sign-up"),
+        "login": ("Код для входа в Light CV", "Вход с нового устройства", "Да, это я — подтвердить вход",
+                  "Your Light CV sign-in code", "Sign-in from a new device", "Yes, it’s me — confirm sign-in"),
+        "reset": ("Код для восстановления пароля", "Восстановление пароля", "Подтвердить и задать новый пароль",
+                  "Password reset code", "Password reset", "Confirm and set a new password"),
+    }[purpose]
+    subject, title, btn = (T[0], T[1], T[2]) if ru else (T[3], T[4], T[5])
+    if ru:
+        lines = [f"Ваш код: {code}",
+                 "Введите его на странице, где вы начали. Код действует 15 минут.",
+                 "Или нажмите кнопку ниже — можно на любом устройстве, например на телефоне: страница на компьютере обновится сама.",
+                 f"Запрос: {where}, {when}." if where else ""]
+        note = ("Если это были не вы — ничего не нажимайте и смените пароль: «Забыли пароль?» на странице входа. "
+                "Никому не сообщайте этот код, даже сотрудникам Light CV.")
+    else:
+        lines = [f"Your code: {code}",
+                 "Enter it on the page where you started. The code is valid for 15 minutes.",
+                 "Or press the button below — on any device, e.g. your phone: the page on your computer updates by itself.",
+                 f"Request: {where}, {when}." if where else ""]
+        note = "If this wasn’t you, don’t press anything and change your password. Never share this code with anyone."
+    send_later(f"{subject}: {code}", [user.email], lang="ru" if ru else "en", title=title, lines=lines, button=(btn, link), note=note, code=code)
+
+
+def password_changed(user, device: str = "", ip: str | None = None):
+    ru = user.language != "en"
+    where = " · ".join(x for x in (device, ip or "") if x)
+    send_later(
+        "Пароль изменён — Light CV" if ru else "Password changed — Light CV",
+        [user.email], lang="ru" if ru else "en",
+        title="Пароль изменён" if ru else "Your password was changed",
+        lines=([f"Пароль от вашей учётной записи изменён{f' ({where})' if where else ''}. На остальных устройствах выполнен выход.",
+                "Если это были не вы — сразу восстановите пароль по ссылке «Забыли пароль?» и напишите нам."] if ru else
+               [f"Your account password was changed{f' ({where})' if where else ''}. You’ve been signed out on other devices.",
+                "If this wasn’t you, reset your password right away and contact us."]),
+        button=("Войти" if ru else "Sign in", _app_link("/login")),
+    )
+
+
 def welcome(user, org, verify_link: str | None = None):
     ru = user.language != "en"
     send_later(

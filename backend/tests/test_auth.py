@@ -13,6 +13,12 @@ from rest_framework.test import APIClient
 from apps.accounts.models import Membership, Organization, User
 from apps.recruiting.services import notify
 
+def AuthCodeLatest():
+    from apps.accounts.models import AuthCode
+
+    return str(AuthCode.objects.order_by("-created_at").first().pk)
+
+
 NO_THROTTLE = {
     **__import__("django.conf").conf.settings.REST_FRAMEWORK,
     "DEFAULT_THROTTLE_CLASSES": [],
@@ -26,51 +32,181 @@ class AuthTest(TestCase):
         cache.clear()
         self.api = APIClient()
 
-    def signup(self, email="owner@acme.test", company="Acme", expect=201, client=None):
+    def device(self, email):
+        return ("dev-" + email.strip().lower() + "-" + "x" * 16)[:100]
+
+    def code_from_mail(self, email):
+        body = [m for m in mail.outbox if email.strip().lower() in m.to][-1].body
+        return re.search(r"(?:Ваш код|Your code): (\d{6})", body).group(1), re.search(r"/confirm/([^\s]+)", body).group(1)
+
+    def signup(self, email="owner@acme.test", company="Acme", expect=201, client=None, verify=True):
         c = client or APIClient()
         with self.captureOnCommitCallbacks(execute=True):
-            r = c.post("/api/auth/signup", {"company": company, "full_name": "Owner One", "email": email, "password": "Str0ng-Passw0rd"},
-                       format="json", REMOTE_ADDR="10.0.0.7")
+            r = c.post("/api/auth/signup", {"company": company, "full_name": "Owner One", "email": email, "password": "Str0ng-Passw0rd",
+                                            "device": self.device(email)}, format="json", REMOTE_ADDR="10.0.0.7")
         self.assertEqual(r.status_code, expect, r.content)
-        if expect == 201:
-            c.credentials(HTTP_AUTHORIZATION="Bearer " + r.json()["access"])
+        if expect != 201:
+            return c, r.json()
+        ch = r.json()["challenge"]
+        self.assertNotIn("access", r.json())  # до подтверждения почты в кабинет не пускаем
+        if not verify:
+            return c, r.json()
+        code, _ = self.code_from_mail(email)
+        with self.captureOnCommitCallbacks(execute=True):
+            r = c.post("/api/auth/code/verify", {"id": ch["id"], "code": code, "device": self.device(email)}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        c.credentials(HTTP_AUTHORIZATION="Bearer " + r.json()["access"])
         return c, r.json()
 
-    def login(self, email, password="Str0ng-Passw0rd"):
-        return APIClient().post("/api/auth/login", {"email": email, "password": password}, format="json")
-
-    def verify_link(self, email):
-        body = [m for m in mail.outbox if email in m.to][-1].body
-        return re.search(r"/verify/([^\s]+)", body).group(1)
+    def login(self, email, password="Str0ng-Passw0rd", device=None):
+        with self.captureOnCommitCallbacks(execute=True):
+            return APIClient().post("/api/auth/login", {"email": email, "password": password, "device": device or self.device(email)}, format="json")
 
     # ---------- регистрация ----------
-    def test_signup_and_email_verification(self):
-        c, me = self.signup()
-        self.assertFalse(me["user"]["email_verified"])
-        self.assertTrue(me["user"]["verification_required"])
+    def test_signup_requires_code(self):
+        c, r = self.signup(verify=False)
+        ch = r["challenge"]
+        self.assertEqual(ch["purpose"], "signup")
+        self.assertFalse(any("Добро пожаловать" in m.subject for m in mail.outbox))  # приветствие — после подтверждения
+        code, _ = self.code_from_mail("owner@acme.test")
+        self.assertTrue(any(code in m.subject for m in mail.outbox))
+        dev = self.device("owner@acme.test")
+        # пока почта не подтверждена — вход тоже требует код
+        r2 = self.login("owner@acme.test")
+        self.assertEqual(r2.json()["challenge"]["purpose"], "signup")
+        # неверный код: счётчик попыток, на чужом устройстве код не принимается
+        bad = c.post("/api/auth/code/verify", {"id": ch["id"], "code": "000000" if code != "000000" else "111111", "device": dev}, format="json")
+        self.assertEqual(bad.status_code, 400)
+        self.assertIn("Осталось попыток", bad.json()["detail"])
+        other = APIClient().post("/api/auth/code/verify", {"id": ch["id"], "code": code, "device": "another-device-123456789"}, format="json")
+        self.assertEqual(other.json()["code"], "code_expired")
+        with self.captureOnCommitCallbacks(execute=True):
+            ok = c.post("/api/auth/code/verify", {"id": ch["id"], "code": code, "device": dev}, format="json")
+        self.assertEqual(ok.status_code, 200, ok.content)
+        self.assertTrue(ok.json()["user"]["email_verified"])
         self.assertTrue(any("Добро пожаловать" in m.subject for m in mail.outbox))
-
+        self.assertTrue(any("новая компания" in m.subject for m in mail.outbox if "team@lightcv.test" in m.to))
+        # код одноразовый
+        again = c.post("/api/auth/code/verify", {"id": ch["id"], "code": code, "device": dev}, format="json")
+        self.assertEqual(again.status_code, 400)
+        # теперь можно публиковать: почта подтверждена
+        c.credentials(HTTP_AUTHORIZATION="Bearer " + ok.json()["access"])
         camp = c.post("/api/campaigns", {"kind": "single", "title": "Менеджер", "roles": [{"title": "Менеджер"}]}, format="json").json()
         c.patch(f"/api/roles/{camp['roles'][0]['id']}", {"criteria_confirmed": True}, format="json")
-        r = c.post(f"/api/campaigns/{camp['id']}/publish")
-        self.assertEqual(r.status_code, 400)
-        self.assertEqual(r.json()["code"], "email_unverified")
-        r = c.post("/api/org/invitations", {"email": "hr@acme.test", "role": "recruiter"}, format="json")
-        self.assertEqual(r.json().get("code"), "email_unverified")
-
-        # повторная отправка письма
-        mail.outbox.clear()
-        with self.captureOnCommitCallbacks(execute=True):
-            self.assertEqual(c.post("/api/auth/resend-verification").status_code, 200)
-        token = self.verify_link("owner@acme.test")
-
-        self.assertEqual(APIClient().post("/api/auth/verify-email", {"token": token + "x"}, format="json").status_code, 400)
-        r = APIClient().post("/api/auth/verify-email", {"token": token}, format="json")
-        self.assertEqual(r.status_code, 200, r.content)
-        self.assertTrue(c.get("/api/auth/me").json()["user"]["email_verified"])
         self.assertEqual(c.post(f"/api/campaigns/{camp['id']}/publish").status_code, 200)
-        # повторное открытие ссылки не ломается
-        self.assertEqual(APIClient().post("/api/auth/verify-email", {"token": token}, format="json").status_code, 200)
+
+    def test_five_wrong_codes_burn_the_code(self):
+        c, r = self.signup(verify=False)
+        ch, dev = r["challenge"], self.device("owner@acme.test")
+        code, _ = self.code_from_mail("owner@acme.test")
+        wrong = "123456" if code != "123456" else "654321"
+        for _ in range(5):
+            c.post("/api/auth/code/verify", {"id": ch["id"], "code": wrong, "device": dev}, format="json")
+        r = c.post("/api/auth/code/verify", {"id": ch["id"], "code": code, "device": dev}, format="json")
+        self.assertEqual(r.json()["code"], "code_expired")
+        # новый код можно запросить через минуту
+        r = c.post("/api/auth/code/resend", {"id": ch["id"], "device": dev}, format="json")
+        self.assertEqual(r.status_code, 429)
+        from apps.accounts.models import AuthCode
+
+        AuthCode.objects.filter(pk=ch["id"]).update(sent_at=timezone.now() - timedelta(minutes=2))
+        with self.captureOnCommitCallbacks(execute=True):
+            r = c.post("/api/auth/code/resend", {"id": ch["id"], "device": dev}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        code2, _ = self.code_from_mail("owner@acme.test")
+        r = c.post("/api/auth/code/verify", {"id": ch["id"], "code": code2, "device": dev}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_signup_again_before_confirmation(self):
+        self.signup(verify=False)
+        # человек не дождался письма и регистрируется ещё раз — не «email занят», а новый код
+        _, r = self.signup(company="Acme 2", verify=False)
+        self.assertEqual(Organization.objects.filter(memberships__user__email="owner@acme.test").get().name, "Acme 2")
+        self.assertEqual(User.objects.filter(email="owner@acme.test").count(), 1)
+
+    def test_new_device_login_confirmed_from_phone(self):
+        """Вход на компьютере, подтверждение кнопкой из письма на телефоне — компьютер входит сам."""
+        self.signup()
+        pc = "pc-browser-0123456789abcdef"
+        r = self.login("owner@acme.test", device=pc)
+        ch = r.json()["challenge"]
+        self.assertEqual(ch["purpose"], "login")
+        self.assertNotIn("access", r.json())
+        mail_ = [m for m in mail.outbox if "owner@acme.test" in m.to][-1]
+        self.assertIn("Вход с нового устройства", mail_.alternatives[0][0])
+        _, link = self.code_from_mail("owner@acme.test")
+        # компьютер ждёт
+        self.assertEqual(APIClient().post("/api/auth/code/status", {"id": ch["id"], "device": pc}, format="json").json(), {"pending": True})
+        # телефон открывает ссылку: подтверждает, но сам не входит
+        phone = APIClient().post("/api/auth/code/link", {"token": link, "device": "phone-browser-0123456789"}, format="json")
+        self.assertEqual(phone.status_code, 200, phone.content)
+        self.assertFalse(phone.json()["same_device"])
+        self.assertNotIn("access", phone.json())
+        # чужое устройство по id не войдёт
+        self.assertEqual(APIClient().post("/api/auth/code/status", {"id": ch["id"], "device": "hacker-device-0123456789"}, format="json").json(),
+                         {"pending": True})
+        r = APIClient().post("/api/auth/code/status", {"id": ch["id"], "device": pc}, format="json")
+        self.assertIn("access", r.json())
+        self.assertEqual(APIClient().post("/api/auth/code/status", {"id": ch["id"], "device": pc}, format="json").json(), {"used": True})
+        # теперь это устройство знакомое — вход без кода
+        self.assertIn("access", self.login("owner@acme.test", device=pc).json())
+
+    def test_devices_logout_and_revoke(self):
+        c, me = self.signup()
+        self.assertEqual(c.get("/api/auth/devices").status_code, 200)
+        pc = "pc-browser-0123456789abcdef"
+        self.login("owner@acme.test", device=pc)
+        ch = AuthCodeLatest()
+        code, _ = self.code_from_mail("owner@acme.test")
+        r = APIClient().post("/api/auth/code/verify", {"id": ch, "code": code, "device": pc}, format="json")
+        pc_api = APIClient()
+        pc_api.credentials(HTTP_AUTHORIZATION="Bearer " + r.json()["access"])
+        refresh = r.json()["refresh"]
+        devs = c.get("/api/auth/devices").json()
+        self.assertEqual(len(devs), 2)
+        self.assertEqual(sum(d["current"] for d in devs), 1)
+        # выход на компьютере: токены компьютера больше не работают, но следующий вход там — без кода
+        self.assertEqual(APIClient().post("/api/auth/logout", {"refresh": refresh}, format="json").status_code, 200)
+        self.assertEqual(pc_api.get("/api/auth/me").status_code, 401)
+        self.assertEqual(APIClient().post("/api/auth/refresh", {"refresh": refresh}, format="json").status_code, 401)
+        r = self.login("owner@acme.test", device=pc)
+        self.assertIn("access", r.json())
+        pc_api.credentials(HTTP_AUTHORIZATION="Bearer " + r.json()["access"])
+        # «выйти на всех других устройствах» с первого устройства
+        self.assertEqual(c.post("/api/auth/devices/revoke-others").json()["count"], 1)
+        self.assertEqual(pc_api.get("/api/auth/me").status_code, 401)
+        self.assertEqual(c.get("/api/auth/me").status_code, 200)
+        self.assertIn("challenge", self.login("owner@acme.test", device=pc).json())  # снова нужен код
+
+    def test_password_reset_by_code_signs_out_everywhere(self):
+        c, _ = self.signup()
+        cache.clear()
+        for _ in range(10):
+            self.login("owner@acme.test", "wrong")
+        # несуществующая почта — такой же ответ
+        r = APIClient().post("/api/auth/password-reset", {"email": "ghost@acme.test", "device": "x" * 20}, format="json")
+        self.assertIn("challenge", r.json())
+        dev = "reset-device-0123456789ab"
+        with self.captureOnCommitCallbacks(execute=True):
+            r = APIClient().post("/api/auth/password-reset", {"email": " owner@acme.test ", "device": dev}, format="json")
+        ch = r.json()["challenge"]
+        self.assertEqual(ch["purpose"], "reset")
+        code, link = self.code_from_mail("owner@acme.test")
+        # без подтверждения пароль не сменить
+        r = APIClient().post("/api/auth/code/password", {"id": ch["id"], "device": dev, "password": "New-Str0ng-Pass1"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        r = APIClient().post("/api/auth/code/verify", {"id": ch["id"], "code": code, "device": dev}, format="json")
+        self.assertEqual(r.json(), {"confirmed": True, "purpose": "reset"})
+        with self.captureOnCommitCallbacks(execute=True):
+            r = APIClient().post("/api/auth/code/password", {"id": ch["id"], "device": dev, "password": "New-Str0ng-Pass1"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertIn("access", r.json())
+        self.assertTrue(any("Пароль изменён" in m.subject for m in mail.outbox))
+        self.assertEqual(c.get("/api/auth/me").status_code, 401)  # старое устройство вышло
+        self.assertEqual(self.login("owner@acme.test", "New-Str0ng-Pass1", device=dev).status_code, 200)
+        # повторно тем же кодом пароль не сменить
+        r = APIClient().post("/api/auth/code/password", {"id": ch["id"], "device": dev, "password": "Other-Str0ng-Pass1"}, format="json")
+        self.assertEqual(r.status_code, 400)
 
     def test_duplicate_emails(self):
         self.signup("ivan.petrov@gmail.com")
@@ -137,23 +273,6 @@ class AuthTest(TestCase):
         self.signup("boss@other.test", company="Other")
         with self.captureOnCommitCallbacks(execute=True):
             r = c.post("/api/org/invitations", {"email": "boss@other.test", "role": "recruiter"}, format="json")
-        self.assertEqual(r.status_code, 400)
-
-    def test_password_reset_verifies_and_unlocks(self):
-        self.signup()
-        cache.clear()
-        for _ in range(10):
-            self.login("owner@acme.test", "wrong")
-        with self.captureOnCommitCallbacks(execute=True):
-            APIClient().post("/api/auth/password-reset", {"email": " owner@acme.test "}, format="json")
-        body = [m for m in mail.outbox if "восстановление" in m.subject.lower()][-1].body
-        uid, token = re.search(r"/reset/([^/\s]+)/([^\s]+)", body).groups()
-        r = APIClient().post("/api/auth/password-reset/confirm", {"uid": uid, "token": token, "password": "New-Str0ng-Pass1"}, format="json")
-        self.assertEqual(r.status_code, 200, r.content)
-        self.assertTrue(User.objects.get(email="owner@acme.test").email_verified)
-        self.assertEqual(self.login("owner@acme.test", "New-Str0ng-Pass1").status_code, 200)
-        # ссылка одноразовая
-        r = APIClient().post("/api/auth/password-reset/confirm", {"uid": uid, "token": token, "password": "Other-Str0ng-Pass1"}, format="json")
         self.assertEqual(r.status_code, 400)
 
     # ---------- напоминания об окончании доступа ----------

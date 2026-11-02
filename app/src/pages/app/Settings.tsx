@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Laptop, Smartphone } from 'lucide-react';
+import { fmtDate } from '../../lib/format';
 import { api, ApiError, tokens } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
@@ -96,6 +98,7 @@ function ProfileTab() {
   const [name, setName] = useState(me!.user.full_name);
   const [pw, setPw] = useState({ old_password: '', new_password: '' });
   const [err, setErr] = useState<ApiError | null>(null);
+  const qc = useQueryClient();
   useEffect(() => setName(me!.user.full_name), [me]);
   const save = useMutation({
     mutationFn: () => api('auth/me', { method: 'PATCH', body: { full_name: name, language: lang } }),
@@ -108,6 +111,7 @@ function ProfileTab() {
     mutationFn: () => api<any>('auth/change-password', { method: 'POST', body: pw }),
     onSuccess: (d) => {
       tokens.set(d.access, d.refresh);
+      qc.invalidateQueries({ queryKey: ['devices'] });
       setPw({ old_password: '', new_password: '' });
       setErr(null);
       toast(t('common.saved'));
@@ -143,6 +147,75 @@ function ProfileTab() {
           {t('auth.setPassword')}
         </button>
       </div>
+      <Devices />
+    </div>
+  );
+}
+
+type Dev = { id: number; name: string; ip: string | null; last_seen: string; current: boolean };
+
+function Devices() {
+  const { t, lang } = useI18n();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['devices'], queryFn: () => api<Dev[]>('auth/devices') });
+  const out = useMutation({
+    mutationFn: (id: number) => api(`auth/devices/${id}`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['devices'] }),
+    onError: (e: any) => toast(e.message, 'error'),
+  });
+  const others = useMutation({
+    mutationFn: () => api('auth/devices/revoke-others', { method: 'POST' }),
+    onSuccess: () => {
+      toast(t('dev.outDone'));
+      qc.invalidateQueries({ queryKey: ['devices'] });
+    },
+    onError: (e: any) => toast(e.message, 'error'),
+  });
+  const rows = q.data || [];
+  const hasOthers = rows.some((d) => !d.current);
+  return (
+    <div className="card stack">
+      <div>
+        <h3>{t('dev.title')}</h3>
+        <p className="small muted" style={{ margin: '4px 0 0' }}>
+          {t('dev.lead')}
+        </p>
+      </div>
+      <ul className="devs">
+        {rows.map((d) => {
+          const mobile = /iPhone|iPad|Android/.test(d.name);
+          const Icon = mobile ? Smartphone : Laptop;
+          return (
+            <li key={d.id} className={d.current ? 'is-current' : ''}>
+              <span className="devs__icon" aria-hidden="true">
+                <Icon size={18} />
+              </span>
+              <span className="devs__txt">
+                <b>
+                  {d.name}
+                  {d.current && <span className="badge green">{t('dev.current')}</span>}
+                </b>
+                <span className="tiny muted">
+                  {t('dev.last', { d: fmtDate(d.last_seen, lang, true) })}
+                  {d.ip ? ` · ${d.ip}` : ''}
+                </span>
+              </span>
+              {!d.current && (
+                <button className="btn sm secondary" disabled={out.isPending} onClick={() => out.mutate(d.id)}>
+                  {t('dev.out')}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {q.isSuccess && !hasOthers && <p className="tiny muted" style={{ margin: 0 }}>{t('dev.none')}</p>}
+      {hasOthers && (
+        <button className="btn secondary" style={{ justifySelf: 'start' }} disabled={others.isPending} onClick={() => others.mutate()}>
+          {t('dev.outOthers')}
+        </button>
+      )}
     </div>
   );
 }

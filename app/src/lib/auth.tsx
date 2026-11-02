@@ -86,6 +86,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(() => {
+    // токены этого устройства перестают действовать на сервере; само устройство остаётся знакомым
+    const refreshToken = tokens.refresh;
+    if (refreshToken) api('auth/logout', { method: 'POST', body: { refresh: refreshToken }, auth: false }).catch(() => undefined);
     tokens.clear();
     setMe(null);
   }, []);

@@ -38,7 +38,7 @@ def _recipients(to) -> list[str]:
 
 
 def render(title: str, lines: list[str], button: tuple[str, str] | None = None, lang: str = "ru", note: str = "",
-           footer: str | None = None) -> tuple[str, str]:
+           footer: str | None = None, code: str | None = None) -> tuple[str, str]:
     """Возвращает (текст, html)."""
     lang = "en" if lang == "en" else "ru"
     foot = footer or FOOTER[lang]
@@ -49,7 +49,10 @@ def render(title: str, lines: list[str], button: tuple[str, str] | None = None, 
         text += ["", note]
     text += ["", "—", foot]
 
-    paras = "".join(f'<p style="margin:0 0 12px;line-height:1.55">{html.escape(x).replace(chr(10), "<br>")}</p>' for x in lines if x)
+    code_html = (f'<div style="margin:4px 0 18px;padding:16px;border-radius:14px;background:#ecf8fe;text-align:center;'
+                 f'font:700 34px/1.1 Consolas,Menlo,monospace;letter-spacing:10px;color:#0a1633">{html.escape(code)}</div>') if code else ""
+    html_lines = lines[1:] if code and lines and code in (lines[0] or "") else lines  # код уже показан крупно
+    paras = "".join(f'<p style="margin:0 0 12px;line-height:1.55">{html.escape(x).replace(chr(10), "<br>")}</p>' for x in html_lines if x)
     btn = ""
     if button:
         btn = (f'<p style="margin:22px 0 6px"><a href="{html.escape(button[1])}" style="display:inline-block;background:#0EA5F0;color:#fff;'
@@ -60,7 +63,7 @@ def render(title: str, lines: list[str], button: tuple[str, str] | None = None, 
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
 <tr><td style="padding:0 6px 14px;font-weight:800;font-size:18px;letter-spacing:.02em">LIGHT <span style="color:#0EA5F0">CV</span></td></tr>
 <tr><td style="background:#fff;border-radius:18px;padding:28px 26px;border:1px solid #dfe5f0">
-<h1 style="margin:0 0 16px;font-size:20px;line-height:1.3">{html.escape(title)}</h1>{paras}{btn}{note_html}</td></tr>
+<h1 style="margin:0 0 16px;font-size:20px;line-height:1.3">{html.escape(title)}</h1>{code_html}{paras}{btn}{note_html}</td></tr>
 <tr><td style="padding:14px 6px;color:#6b7792;font-size:12px">{html.escape(foot)}</td></tr>
 </table></td></tr></table></body></html>"""
     return "\n".join(text), body
@@ -88,11 +91,12 @@ def _headers() -> dict:
 
 
 def send(subject: str, to, *, title: str, lines: list[str], button: tuple[str, str] | None = None,
-         lang: str = "ru", note: str = "", reply_to: str | None = None, from_name: str | None = None, footer: str | None = None) -> bool:
+         lang: str = "ru", note: str = "", reply_to: str | None = None, from_name: str | None = None, footer: str | None = None,
+         code: str | None = None) -> bool:
     recipients = _recipients(to)
     if not recipients:
         return False
-    text, body = render(title, lines, button, lang, note, footer)
+    text, body = render(title, lines, button, lang, note, footer, code)
     try:
         for rcpt in recipients:  # по одному письму на адрес — получатели не видят друг друга
             msg = EmailMultiAlternatives(subject, text, from_header(from_name), [rcpt], reply_to=[reply_to] if reply_to else None,

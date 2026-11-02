@@ -7,7 +7,7 @@ from django.db.models import Count, Q
 from apps.audit.service import log as audit
 from apps.recruiting.services import notify
 
-from .models import Invitation, Membership, Organization, Plan, User
+from .models import AuthCode, Device, Invitation, Membership, Organization, Plan, User
 
 admin.site.site_header = "Light CV — администрирование платформы"
 admin.site.site_title = "Light CV Admin"
@@ -358,3 +358,46 @@ class OrganizationAdmin(admin.ModelAdmin):
             org.status = Organization.Status.ACTIVE if org.paid_until else Organization.Status.TRIAL
             org.save(update_fields=["status"])
             audit("platform.org_unsuspended", organization=org, user=request.user, obj=org)
+
+
+@admin.register(Device)
+class DeviceAdmin(admin.ModelAdmin):
+    list_display = ("user", "name", "ip", "created_at", "last_seen", "state")
+    search_fields = ("user__email", "ip", "name")
+    list_filter = ("revoked_at",)
+    readonly_fields = ("user", "name", "ip", "created_at", "last_seen", "revoked_at")
+    fields = readonly_fields
+    actions = ["revoke"]
+
+    @admin.display(description="Состояние")
+    def state(self, obj):
+        return "отключено" if obj.revoked_at else "активно"
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.action(description="Отключить устройство (выйти и требовать код при следующем входе)")
+    def revoke(self, request, qs):
+        from django.utils import timezone
+
+        n = qs.filter(revoked_at__isnull=True).update(revoked_at=timezone.now())
+        for d in qs:
+            audit("platform.device_revoked", user=request.user, obj=d.user, data={"device": d.name, "email": d.user.email})
+        self.message_user(request, f"Отключено устройств: {n}", messages.SUCCESS)
+
+
+@admin.register(AuthCode)
+class AuthCodeAdmin(admin.ModelAdmin):
+    """Только для разбора обращений «не приходит код»: сами коды хранятся в виде хеша и здесь не видны."""
+
+    list_display = ("created_at", "user", "purpose", "device_name", "ip", "sends", "attempts", "confirmed_via", "confirmed_at", "used_at", "expires_at")
+    list_filter = ("purpose", "confirmed_via")
+    search_fields = ("user__email", "ip")
+    fields = ("user", "purpose", "device_name", "ip", "created_at", "sent_at", "sends", "attempts", "confirmed_at", "confirmed_via", "used_at", "expires_at")
+    readonly_fields = fields
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

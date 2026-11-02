@@ -5,9 +5,9 @@ from django.urls import path
 
 from apps.billing import views as billing_views
 from django.views.static import serve
-from rest_framework_simplejwt.views import TokenRefreshView
 
 from apps.accounts import views as acc
+from apps.accounts.jwt_refresh import DeviceRefreshView
 from apps.health import public as pulse
 from apps.health import views as hv
 from apps.leads.views import create_lead
@@ -30,8 +30,17 @@ api = [
     path("billing/request", billing_views.request_payment),
     path("auth/verify-email", acc.verify_email),
     path("auth/resend-verification", acc.resend_verification),
-    path("auth/login", acc.LoginView.as_view()),
-    path("auth/refresh", TokenRefreshView.as_view()),
+    path("auth/login", acc.login),
+    path("auth/refresh", DeviceRefreshView.as_view()),
+    path("auth/logout", acc.logout),
+    path("auth/code/verify", acc.code_verify),
+    path("auth/code/status", acc.code_status),
+    path("auth/code/resend", acc.code_resend),
+    path("auth/code/link", acc.code_link),
+    path("auth/code/password", acc.code_password),
+    path("auth/devices", acc.devices),
+    path("auth/devices/revoke-others", acc.devices_revoke_others),
+    path("auth/devices/<int:pk>", acc.device_detail),
     path("auth/me", acc.me),
     path("auth/change-password", acc.change_password),
     path("auth/password-reset", acc.password_reset),
