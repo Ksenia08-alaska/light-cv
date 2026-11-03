@@ -38,6 +38,7 @@ export const BILLING: Record<string, [string, string]> = {
   'bl.choose': ['Подключить', 'Choose'],
   'bl.save': ['−17% при оплате за год', '−17% paid yearly'],
   'bl.topups': ['Докупить кредиты', 'Buy extra credits'],
+  'bl.topupNoteFree': ['Без подписки докупленные кредиты действуют 30 дней. Если анализов нужно много каждый месяц, тариф выгоднее.', 'Without a subscription extra credits are valid for 30 days. If you need many analyses every month, a plan is better value.'],
   'bl.topupNote': ['Докупленные кредиты действуют до конца текущего периода{d} и не переносятся.', 'Extra credits are valid until the end of the current period{d} and don’t roll over.'],
   'bl.request': ['Запросить', 'Request'],
   'bl.requested': ['Заявка отправлена — мы свяжемся с вами в течение рабочего дня и выставим счёт.', 'Request sent — we’ll contact you within one business day with an invoice.'],

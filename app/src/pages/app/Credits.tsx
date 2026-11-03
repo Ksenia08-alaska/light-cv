@@ -164,7 +164,7 @@ export function Packages({ compact = false }: { compact?: boolean }) {
         ))}
       </div>
       <p className="tiny muted" style={{ margin: 0 }}>
-        {t('bl.topupNote', { d: end ? ` (${fmtDate(end, lang)})` : '' })} {t('bl.manual')}
+        {end ? t('bl.topupNote', { d: ` (${fmtDate(end, lang)})` }) : t('bl.topupNoteFree')} {t('bl.manual')}
       </p>
       <RequestDialog item={item} onClose={() => setItem(null)} onSent={() => item?.kind === 'topup' && setSent(item.amount)} />
     </div>
@@ -208,7 +208,14 @@ export function CreditsOut() {
         <p>{t('bl.outText')}</p>
         {bl.balance.queued > 0 && <p className="strong">{t('bl.queued')}: {bl.balance.queued}</p>}
       </div>
-      {bl.is_free ? <PlanCards /> : <Packages />}
+      {bl.is_free ? (
+        <>
+          <PlanCards />
+          <Packages />
+        </>
+      ) : (
+        <Packages />
+      )}
     </div>
   );
 }
@@ -341,11 +348,9 @@ export function BillingPanel() {
       <div className="card">
         <PlanCards />
       </div>
-      {!d.is_free && (
-        <div className="card">
-          <Packages />
-        </div>
-      )}
+      <div className="card">
+        <Packages />
+      </div>
 
       <div className="card">
         <h3 className="mb">{t('bl.history')}</h3>
