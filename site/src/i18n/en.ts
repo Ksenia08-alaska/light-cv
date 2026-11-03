@@ -161,7 +161,7 @@ export const en: Dict = {
     kicker: 'Pricing',
     title: 'A plan that fits your hiring volume',
     lead: 'You pay only for finished candidate reviews. Need more — top up any time.',
-    points: ['Abandoned questionnaires are free', 'You set the limit for each vacancy', 'Pay by invoice, no auto-charges'],
+    points: ['You set the limit for each vacancy'],
     month: 'Monthly',
     year: 'Yearly',
     save: '−17%',
