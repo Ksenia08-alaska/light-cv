@@ -76,6 +76,11 @@ class FullFlowTest(TestCase):
         r = cand.post(f"/api/public/c/{token}/start", {"language": "ru", "full_name": name, "phone": phone, "telegram": "",
                                                        "no_telegram": False, "consent_processing": True}, format="json")
         self.assertEqual(r.status_code, 400)  # нет telegram и не отмечено «не использую»
+        for field, bad in (("phone", "abc12345678"), ("phone", "12-34"), ("telegram", "ivan petrov"), ("telegram", "@ab")):
+            body = {"language": "ru", "full_name": name, "phone": phone, "no_telegram": field != "telegram", "consent_processing": True, field: bad}
+            r = cand.post(f"/api/public/c/{token}/start", body, format="json")
+            self.assertEqual(r.status_code, 400, (field, bad))
+            self.assertIn(field, r.json()["fields"])
         r = cand.post(f"/api/public/c/{token}/start", {"language": "ru", "full_name": name, "phone": phone, "no_telegram": True,
                                                        "consent_processing": True, "consents": {"pool": True}}, format="json")
         self.assertEqual(r.status_code, 201, r.content)

@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, Clock, FileUp, ShieldCheck, Sparkles } from 'lucide-react';
 import { api, ApiError, legalUrl } from '../../lib/api';
 import { useI18n, type Lang } from '../../lib/i18n';
+import { filterInstagram, filterNickInput, filterPhoneInput, instagramOk, nickOk, phoneOk } from '../../lib/contact';
 import { Alert, Field, Loading, Logo, Modal, Spinner } from '../../components/ui';
 
 type Info = {
@@ -187,6 +188,19 @@ function Start({ info, token, onStarted, onAlready }: { info: Info; token: strin
   const [opt, setOpt] = useState<Record<string, boolean>>({ pool: false, offers: false, references: false, research: false });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<ApiError | null>(null);
+  const [bad, setBad] = useState<Record<string, string>>({});
+
+  /** Проверка контактов до отправки — те же правила, что на сервере. */
+  const check = (k: 'phone' | 'email' | 'telegram' | 'instagram', v: string): string => {
+    const s = v.trim();
+    if (!s) return '';
+    if (k === 'phone') return phoneOk(s) ? '' : t('rq.badPhone');
+    if (k === 'email') return /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(s) ? '' : t('rq.badEmail');
+    if (k === 'telegram') return nickOk(s) ? '' : t('rq.badTelegram');
+    return instagramOk(s) ? '' : t('c.badInstagram');
+  };
+  const blur = (k: 'phone' | 'email' | 'telegram' | 'instagram') => () => setBad((b) => ({ ...b, [k]: check(k, f[k]) }));
+  const fieldErr = (k: string) => bad[k] || err?.fieldError(k);
 
   if (!info.is_open)
     return (
@@ -202,6 +216,14 @@ function Start({ info, token, onStarted, onAlready }: { info: Info; token: strin
     );
 
   const submit = async () => {
+    const found: Record<string, string> = {};
+    (['phone', 'email', 'telegram', 'instagram'] as const).forEach((k) => {
+      const m = check(k, f[k]);
+      if (m) found[k] = m;
+    });
+    if (!f.phone.trim()) found.phone = t('rq.badPhone');
+    setBad(found);
+    if (Object.keys(found).length) return;
     setBusy(true);
     setErr(null);
     try {
@@ -249,26 +271,87 @@ function Start({ info, token, onStarted, onAlready }: { info: Info; token: strin
         <Field label={t('auth.fullName')} error={err?.fieldError('full_name')}>
           <input className="input" autoComplete="name" value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} />
         </Field>
-        <Field label={t('c.phone')} error={err?.fieldError('phone')}>
-          <input className="input" type="tel" autoComplete="tel" inputMode="tel" placeholder={t('c.phonePh')} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+        <Field label={t('c.phone')} error={fieldErr('phone')}>
+          <input
+            className="input"
+            type="tel"
+            autoComplete="tel"
+            inputMode="tel"
+            maxLength={20}
+            placeholder={t('c.phonePh')}
+            value={f.phone}
+            aria-invalid={!!fieldErr('phone')}
+            onBlur={blur('phone')}
+            onChange={(e) => {
+              setF({ ...f, phone: filterPhoneInput(e.target.value) });
+              setBad((b) => ({ ...b, phone: /[^\d+()\-\s]/.test(e.target.value) ? t('rq.digitsOnly') : '' }));
+            }}
+          />
         </Field>
-        <Field label={`${t('c.email')} (${t('common.optional')})`} hint={t('c.emailHint')} error={err?.fieldError('email')}>
-          <input className="input" type="email" autoComplete="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+        <Field label={`${t('c.email')} (${t('common.optional')})`} hint={t('c.emailHint')} error={fieldErr('email')}>
+          <input
+            className="input"
+            type="email"
+            autoComplete="email"
+            maxLength={120}
+            value={f.email}
+            onBlur={blur('email')}
+            onChange={(e) => {
+              setF({ ...f, email: e.target.value.replace(/\s/g, '') });
+              setBad((b) => ({ ...b, email: '' }));
+            }}
+          />
         </Field>
         {info.collect_telegram && (
-          <Field label={t('c.telegram')} error={err?.fieldError('telegram')}>
-            <input className="input" placeholder="@username" disabled={f.no_telegram} value={f.telegram} onChange={(e) => setF({ ...f, telegram: e.target.value })} />
+          <Field label={t('c.telegram')} error={fieldErr('telegram')}>
+            <input
+              className="input"
+              placeholder="@username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              maxLength={60}
+              disabled={f.no_telegram}
+              value={f.telegram}
+              onBlur={blur('telegram')}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setF({ ...f, telegram: filterNickInput(raw) });
+                setBad((b) => ({ ...b, telegram: /[А-Яа-яЁё]/.test(raw) ? t('rq.latinOnly') : '' }));
+              }}
+            />
             <label className="check small">
-              <input type="checkbox" checked={f.no_telegram} onChange={(e) => setF({ ...f, no_telegram: e.target.checked, telegram: '' })} />
+              <input type="checkbox" checked={f.no_telegram} onChange={(e) => {
+                  setF({ ...f, no_telegram: e.target.checked, telegram: '' });
+                  setBad((b) => ({ ...b, telegram: '' }));
+                }} />
               {t('c.noTelegram')}
             </label>
           </Field>
         )}
         {info.collect_instagram && (
-          <Field label={t('c.instagram')} error={err?.fieldError('instagram')}>
-            <input className="input" placeholder="@username" disabled={f.no_instagram} value={f.instagram} onChange={(e) => setF({ ...f, instagram: e.target.value })} />
+          <Field label={t('c.instagram')} error={fieldErr('instagram')}>
+            <input
+              className="input"
+              placeholder="@username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              maxLength={60}
+              disabled={f.no_instagram}
+              value={f.instagram}
+              onBlur={blur('instagram')}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setF({ ...f, instagram: filterInstagram(raw) });
+                setBad((b) => ({ ...b, instagram: /[А-Яа-яЁё]/.test(raw) ? t('rq.latinOnly') : '' }));
+              }}
+            />
             <label className="check small">
-              <input type="checkbox" checked={f.no_instagram} onChange={(e) => setF({ ...f, no_instagram: e.target.checked, instagram: '' })} />
+              <input type="checkbox" checked={f.no_instagram} onChange={(e) => {
+                  setF({ ...f, no_instagram: e.target.checked, instagram: '' });
+                  setBad((b) => ({ ...b, instagram: '' }));
+                }} />
               {t('c.noInstagram')}
             </label>
           </Field>

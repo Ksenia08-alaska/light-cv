@@ -111,10 +111,32 @@ class StartSerializer(serializers.Serializer):
         return v
 
     def validate_phone(self, v):
+        from apps.accounts.contacts import PHONE_MSG
+
         digits = re.sub(r"\D", "", v)
-        if not 8 <= len(digits) <= 15:
-            raise ValidationError("Номер в международном формате, например +375 29 123-45-67")
+        if not re.fullmatch(r"\s*\+?[\d\s()\-]+\s*", v) or not 8 <= len(digits) <= 15:
+            raise ValidationError(PHONE_MSG)
         return "+" + digits
+
+    def validate_telegram(self, v):
+        from apps.accounts import contacts
+
+        if not (v or "").strip():
+            return ""
+        try:
+            return contacts.telegram(v, "telegram")
+        except ValidationError as e:
+            raise ValidationError(e.detail["telegram"])
+
+    def validate_instagram(self, v):
+        from apps.accounts import contacts
+
+        if not (v or "").strip():
+            return ""
+        try:
+            return contacts.instagram(v, "instagram")
+        except ValidationError as e:
+            raise ValidationError(e.detail["instagram"])
 
     def validate_consent_processing(self, v):
         if v is not True:

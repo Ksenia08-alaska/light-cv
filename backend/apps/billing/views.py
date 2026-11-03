@@ -62,32 +62,26 @@ def ledger(request):
 
 
 def _clean_contact(method: str, value: str) -> str:
-    """Проверяем контакт, чтобы команде было по чему связаться для оплаты."""
-    import re
-
-    from django.core.validators import validate_email
+    """Контакт для связи по оплате. Правила общие с анкетой кандидата (accounts/contacts.py) и кабинетом (app/src/lib/contact.ts)."""
     from django.core.exceptions import ValidationError as DjValidationError
+    from django.core.validators import validate_email
 
+    from apps.accounts import contacts
+
+    if method not in ("telegram", "phone", "email"):
+        raise ValidationError({"contact_method": "Выберите, как с вами связаться"})
     value = (value or "").strip()[:120]
-    if method == "email":
-        try:
-            validate_email(value)
-        except DjValidationError:
-            raise ValidationError({"contact": "Укажите почту в формате name@company.com"})
-        return value
+    if not value:
+        raise ValidationError({"contact": "Укажите контакт для связи"})
     if method == "phone":
-        digits = re.sub(r"\D", "", value)
-        if not 7 <= len(digits) <= 15:
-            raise ValidationError({"contact": "Укажите номер телефона с кодом страны, например +375 29 123-45-67"})
-        return value
+        return contacts.phone(value)
     if method == "telegram":
-        if re.fullmatch(r"[+\d\s().-]{7,20}", value) and 7 <= len(re.sub(r"\D", "", value)) <= 15:
-            return value  # номер, привязанный к Telegram
-        v = re.sub(r"^(https?://)?(t\.me/|telegram\.me/)", "", value).lstrip("@")
-        if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{3,31}", v):
-            return "@" + v
-        raise ValidationError({"contact": "Укажите ник в Telegram (например, @company_hr) или номер телефона"})
-    raise ValidationError({"contact_method": "Выберите, как с вами связаться"})
+        return contacts.telegram(value)
+    try:
+        validate_email(value)
+    except DjValidationError:
+        raise ValidationError({"contact": "Укажите почту в формате name@company.com"})
+    return value.lower()
 
 
 @api_view(["POST"])

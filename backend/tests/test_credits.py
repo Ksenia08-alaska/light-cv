@@ -224,7 +224,8 @@ class CreditsTest(FullFlowTest):
             r = self.api.post("/api/billing/request", {"kind": "plan", "plan": "pro", "cycle": "year"}, format="json")
         self.assertEqual(r.status_code, 400)  # без контакта для оплаты заявка не принимается
         self.assertIn("contact_method", r.json().get("fields", {}))
-        for method, bad in (("phone", "12"), ("email", "nope"), ("telegram", "@a")):
+        for method, bad in (("phone", "12"), ("phone", "abc12345678"), ("phone", "+375 29 12з-45-67"), ("email", "nope"),
+                            ("telegram", "@a"), ("telegram", "company_hr"), ("telegram", "@кирилл"), ("telegram", "+375291234567")):
             r = self.api.post("/api/billing/request", {"kind": "plan", "plan": "pro", "cycle": "year", "contact_method": method, "contact": bad}, format="json")
             self.assertEqual(r.status_code, 400, (method, bad))
         with self.captureOnCommitCallbacks(execute=True):
@@ -243,6 +244,6 @@ class CreditsTest(FullFlowTest):
         from apps.billing.models import CreditRequest
 
         self.assertEqual(CreditRequest.objects.get().contact, "@Acme_HR")
-        # телефон в поле Telegram тоже принимается
-        r = self.api.post("/api/billing/request", {"kind": "topup", "amount": 250, "contact_method": "telegram", "contact": "+375 29 123-45-67"}, format="json")
+        # телефон — в своём поле, с кодом страны
+        r = self.api.post("/api/billing/request", {"kind": "topup", "amount": 250, "contact_method": "phone", "contact": "+375 (29) 123-45-67"}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
