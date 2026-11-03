@@ -19,7 +19,7 @@ from .models import CreditEntry, CreditGrant, Subscription
 
 log = logging.getLogger(__name__)
 
-TOPUPS = {100: 1900, 250: 4200, 500: 7400, 1000: 13500}  # кредитов: цена в центах USD
+TOPUPS = {70: 1900, 160: 4200, 300: 7400, 600: 13500}  # кредитов: цена в центах USD; за анализ дороже, чем в тарифе START
 SUGGESTED_LIMITS = [50, 100, 200, 500]
 ALERT_LEVELS = (80, 95, 100)
 

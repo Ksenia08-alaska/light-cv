@@ -65,8 +65,8 @@ class CreditsTest(FullFlowTest):
         # заявка на докупку уходит команде
         mail.outbox.clear()
         with self.captureOnCommitCallbacks(execute=True):
-            self.assertEqual(self.api.post("/api/billing/request", {"kind": "topup", "amount": 100, "contact_method": "telegram", "contact": "@acme_hr"}, format="json").status_code, 200)
-        self.assertTrue(any("+100" in m.subject for m in mail.outbox if "team@lightcv.test" in m.to))
+            self.assertEqual(self.api.post("/api/billing/request", {"kind": "topup", "amount": 70, "contact_method": "telegram", "contact": "@acme_hr"}, format="json").status_code, 200)
+        self.assertTrue(any("+70" in m.subject for m in mail.outbox if "team@lightcv.test" in m.to))
 
         # администратор начислил пакет → клиент поднимает лимит → анкета из очереди анализируется
         from django.contrib.admin.sites import site
@@ -74,8 +74,8 @@ class CreditsTest(FullFlowTest):
         from apps.accounts.admin import OrganizationAdmin
 
         with self.captureOnCommitCallbacks(execute=True):
-            OrganizationAdmin(Organization, site).topup_100(admin_request(), Organization.objects.filter(name="Acme"))
-        self.assertEqual(self.api.get("/api/billing/balance").json()["balance"]["available"], 100)
+            OrganizationAdmin(Organization, site).topup_70(admin_request(), Organization.objects.filter(name="Acme"))
+        self.assertEqual(self.api.get("/api/billing/balance").json()["balance"]["available"], 70)
         with self.captureOnCommitCallbacks(execute=True):
             r = self.api.put(f"/api/campaigns/{c['id']}/budget", {"limit": 50}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
@@ -83,7 +83,7 @@ class CreditsTest(FullFlowTest):
         self.assertEqual(queued.credit_state, "charged")
         self.assertTrue(queued.role_scores)
         bal = self.api.get("/api/billing/balance").json()["balance"]
-        self.assertEqual((bal["used"], bal["available"], bal["allocated"], bal["free"]), (4, 99, 46, 53))
+        self.assertEqual((bal["used"], bal["available"], bal["allocated"], bal["free"]), (4, 69, 46, 23))
         ledger = self.api.get("/api/billing/ledger").json()
         self.assertEqual(sum(1 for e in ledger if e["kind"] == "charge"), 4)
 
@@ -94,8 +94,8 @@ class CreditsTest(FullFlowTest):
         Subscription.objects.create(organization=org, plan=Plan.objects.get(code="start"), cycle="year", started_at=start, paid_until=start + timedelta(days=365))
         now = timezone.now()
         bal = billing.balance(org, now)
-        # годовая оплата: 500 на текущий месяц, а не 6000; прошлый месяц сгорел; бесплатные 3 остаются
-        self.assertEqual(bal.granted, 503)
+        # годовая оплата: 350 на текущий месяц, а не 4200; прошлый месяц сгорел; бесплатные 3 остаются
+        self.assertEqual(bal.granted, 353)
         self.assertEqual(CreditGrant.objects.filter(organization=org, source="included").count(), 1)
         billing.ensure_grants(org, now)
         billing.ensure_grants(org, now)  # повтор не удваивает
@@ -103,7 +103,7 @@ class CreditsTest(FullFlowTest):
         p_start, p_end, _ = billing.period(org, now)
         self.assertEqual(p_start, billing.add_months(start, 1))
         nxt = billing.balance(org, p_end + timedelta(minutes=1))
-        self.assertEqual(nxt.granted, 503)  # новый месяц — снова 500, не 1000
+        self.assertEqual(nxt.granted, 353)  # новый месяц — снова 350, не 700
         self.assertEqual(org.effective_plan().code, "start")
 
     def test_charge_is_idempotent_and_failed_ai_releases(self):
@@ -245,5 +245,39 @@ class CreditsTest(FullFlowTest):
 
         self.assertEqual(CreditRequest.objects.get().contact, "@Acme_HR")
         # телефон — в своём поле, с кодом страны
-        r = self.api.post("/api/billing/request", {"kind": "topup", "amount": 250, "contact_method": "phone", "contact": "+375 (29) 123-45-67"}, format="json")
+        r = self.api.post("/api/billing/request", {"kind": "topup", "amount": 160, "contact_method": "phone", "contact": "+375 (29) 123-45-67"}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
+
+    def test_topup_request_paid_in_admin(self):
+        """Клиент просит докупку в кабинете → администратор отмечает «Оплачено» → кредиты зачислены один раз."""
+        from django.contrib.admin.sites import site
+
+        from apps.billing.admin import CreditRequestAdmin
+        from apps.billing.models import CreditRequest
+
+        self.signup(email="pay@acme.test")
+        org = Organization.objects.get(name="Acme")
+        before = billing.balance(org).available
+        plans = APIClient().get("/api/billing/plans").json()
+        self.assertEqual([t["credits"] for t in plans["topups"]], [70, 160, 300, 600])
+        self.assertEqual([p["credits_per_month"] for p in plans["plans"]], [350, 700, 2500])
+        self.assertEqual(self.api.post("/api/billing/request", {"kind": "topup", "amount": 100, "contact_method": "telegram", "contact": "@acme_hr"},
+                                       format="json").status_code, 400)  # старого пакета больше нет
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self.api.post("/api/billing/request", {"kind": "topup", "amount": 160, "contact_method": "phone", "contact": "+375 29 123-45-67"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        req = CreditRequest.objects.get()
+        self.assertEqual((req.amount, req.contact, req.done), (160, "+375291234567", False))
+        ra = CreditRequestAdmin(CreditRequest, site)
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            ra.pay_topup(admin_request(), CreditRequest.objects.all())
+        req.refresh_from_db()
+        self.assertTrue(req.done)
+        self.assertEqual(billing.balance(org).available, before + 160)
+        self.assertTrue(any("+160" in m.subject for m in mail.outbox if "pay@acme.test" in m.to))
+        # повторное нажатие ничего не начисляет
+        CreditRequest.objects.update(done=False)
+        ra.pay_topup(admin_request(), CreditRequest.objects.all())
+        self.assertEqual(billing.balance(org).available, before + 160)
+        self.assertEqual(self.api.get("/api/billing/balance").json()["balance"]["available"], before + 160)

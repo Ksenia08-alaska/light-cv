@@ -156,7 +156,7 @@ class OrganizationAdmin(admin.ModelAdmin):
     list_filter = ("status", "pulse_access", RiskFilter)
     search_fields = ("name", "memberships__user__email")
     inlines = [SubscriptionInline, MembershipInline, InvitationInline, GrantInline]
-    actions = ["topup_100", "topup_250", "topup_500", "topup_1000", "gift_3", "end_trial", "pulse_on", "pulse_off", "suspend", "unsuspend"]
+    actions = ["topup_70", "topup_160", "topup_300", "topup_600", "gift_3", "end_trial", "pulse_on", "pulse_off", "suspend", "unsuspend"]
     readonly_fields = ("created_at", "signup_ip", "signup_source", "risk_text", "expiry_notices", "credits_summary")
 
     @admin.display(description="Сейчас")
@@ -286,21 +286,21 @@ class OrganizationAdmin(admin.ModelAdmin):
             release_org(org)
         self.message_user(request, f"Начислено по {n} кредитов: {qs.count()} комп. Действуют до конца текущего периода.", messages.SUCCESS)
 
-    @admin.action(description="Начислить пакет: +100 кредитов ($19)")
-    def topup_100(self, request, qs):
-        self._topup(request, qs, 100)
+    @admin.action(description="Начислить пакет: +70 кредитов ($19)")
+    def topup_70(self, request, qs):
+        self._topup(request, qs, 70)
 
-    @admin.action(description="Начислить пакет: +250 кредитов ($42)")
-    def topup_250(self, request, qs):
-        self._topup(request, qs, 250)
+    @admin.action(description="Начислить пакет: +160 кредитов ($42)")
+    def topup_160(self, request, qs):
+        self._topup(request, qs, 160)
 
-    @admin.action(description="Начислить пакет: +500 кредитов ($74)")
-    def topup_500(self, request, qs):
-        self._topup(request, qs, 500)
+    @admin.action(description="Начислить пакет: +300 кредитов ($74)")
+    def topup_300(self, request, qs):
+        self._topup(request, qs, 300)
 
-    @admin.action(description="Начислить пакет: +1000 кредитов ($135)")
-    def topup_1000(self, request, qs):
-        self._topup(request, qs, 1000)
+    @admin.action(description="Начислить пакет: +600 кредитов ($135)")
+    def topup_600(self, request, qs):
+        self._topup(request, qs, 600)
 
     @admin.action(description="Подарить ещё 3 бесплатные анкеты")
     def gift_3(self, request, qs):

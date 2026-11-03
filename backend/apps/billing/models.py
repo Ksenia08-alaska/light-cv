@@ -104,18 +104,18 @@ class CreditRequest(models.Model):
         PLAN = "plan", "Подключить тариф"
         TOPUP = "topup", "Докупить кредиты"
 
-    organization = models.ForeignKey("accounts.Organization", on_delete=models.CASCADE, related_name="credit_requests")
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
-    kind = models.CharField(max_length=6, choices=Kind.choices)
-    plan_code = models.CharField(max_length=20, blank=True)
-    cycle = models.CharField(max_length=5, blank=True)
-    amount = models.PositiveIntegerField(default=0)
+    organization = models.ForeignKey("accounts.Organization", on_delete=models.CASCADE, related_name="credit_requests", verbose_name="Компания")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+", verbose_name="Кто отправил")
+    kind = models.CharField("Что", max_length=6, choices=Kind.choices)
+    plan_code = models.CharField("Тариф", max_length=20, blank=True)
+    cycle = models.CharField("Период", max_length=5, blank=True)
+    amount = models.PositiveIntegerField("Кредитов", default=0)
     contact_method = models.CharField("Связаться через", max_length=10, blank=True,
                                       choices=[("telegram", "Telegram"), ("phone", "Телефон"), ("email", "Почта")])
     contact = models.CharField("Контакт", max_length=120, blank=True)
     comment = models.CharField("Реквизиты / комментарий", max_length=600, blank=True)
     done = models.BooleanField("Обработана", default=False)
-    created_at = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField("Дата", auto_now_add=True)
 
     class Meta:
         verbose_name = "Заявка на оплату"
