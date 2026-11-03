@@ -18,7 +18,13 @@ class DeviceRefreshSerializer(TokenRefreshSerializer):
             raise InvalidToken(e.args[0])
         if not session_ok(token):
             raise InvalidToken({"detail": "Сеанс завершён. Войдите снова.", "code": "session_ended"})
-        data = super().validate(attrs)
+        from django.contrib.auth import get_user_model
+
+        try:
+            data = super().validate(attrs)
+        except get_user_model().DoesNotExist:
+            # учётную запись удалили, а в браузере остался старый токен — просим войти заново, а не падаем с ошибкой 500
+            raise InvalidToken({"detail": "Сеанс завершён. Войдите снова.", "code": "user_not_found"})
         if token.get("sid"):
             Device.objects.filter(pk=token["sid"]).update(last_seen=timezone.now())
         return data

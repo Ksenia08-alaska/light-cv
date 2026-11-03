@@ -76,9 +76,12 @@ def issue_tokens(user, device: Device, request=None) -> dict:
 
 def session_ok(token) -> bool:
     """Проверка токена: устройство не отключено и с него не выходили. Старые токены без sid принимаются до истечения."""
+    from django.contrib.auth import get_user_model
+
+    uid = token.get(settings.SIMPLE_JWT.get("USER_ID_CLAIM", "user_id"))
     sid = token.get("sid")
-    if sid is None:
-        return True
+    if sid is None:  # старый токен без устройства: принимаем, пока пользователь существует и активен
+        return get_user_model().objects.filter(pk=uid, is_active=True).exists()
     return Device.objects.filter(pk=sid, user_id=token.get(settings.SIMPLE_JWT.get("USER_ID_CLAIM", "user_id")),
                                  revoked_at__isnull=True, epoch=token.get("se", 0)).exists()
 

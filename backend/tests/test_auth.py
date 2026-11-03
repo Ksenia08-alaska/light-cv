@@ -353,3 +353,27 @@ class SignupGuardTest(_TC):
             self.client.post("/admin/login/", {"username": "x@y.by", "password": "bad"})
         r = self.client.post("/admin/login/", {"username": "x@y.by", "password": "bad"})
         self.assertEqual(r.status_code, 429)
+
+
+class RefreshDeletedUserTest(TestCase):
+    """Пользователя удалили, а в браузере остался токен — ответ 401 «войдите снова», а не ошибка 500."""
+
+    def test_refresh_after_user_deleted(self):
+        from rest_framework_simplejwt.tokens import RefreshToken
+
+        u = User.objects.create_user("gone@acme.test", "Str0ng-Passw0rd")
+        legacy = str(RefreshToken.for_user(u))  # токен без устройства (выдан до обновления)
+        from apps.accounts.devices import issue_tokens
+        from apps.accounts.models import Device
+
+        d = Device.objects.create(user=u, key_hash="x" * 64, name="Chrome")
+        bound = issue_tokens(u, d)["refresh"]
+        u.delete()
+        for tok in (legacy, bound):
+            r = APIClient().post("/api/auth/refresh", {"refresh": tok}, format="json")
+            self.assertEqual(r.status_code, 401, r.content)
+        # отключённый пользователь — тоже 401
+        u2 = User.objects.create_user("off@acme.test", "Str0ng-Passw0rd")
+        tok = str(RefreshToken.for_user(u2))
+        User.objects.filter(pk=u2.pk).update(is_active=False)
+        self.assertEqual(APIClient().post("/api/auth/refresh", {"refresh": tok}, format="json").status_code, 401)
