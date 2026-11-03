@@ -123,7 +123,7 @@ function RequestDialog({ item, onClose, onSent }: { item: ReqItem | null; onClos
         <p className="tiny muted" style={{ margin: 0 }}>
           {t('rq.note')}
         </p>
-        <div className="row" style={{ gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+        <div className="rq-actions">
           <button type="button" className="btn secondary" onClick={onClose}>
             {t('rq.cancel')}
           </button>

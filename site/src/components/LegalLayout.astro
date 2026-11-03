@@ -87,6 +87,7 @@ const path = Astro.url.pathname.replace(/\/$/, '');
     gap: 16px;
   }
   .lg-back {
+    white-space: nowrap;
     color: rgba(255, 255, 255, 0.75);
     text-decoration: none;
     font-weight: 600;
@@ -128,6 +129,13 @@ const path = Astro.url.pathname.replace(/\/$/, '');
     font-size: clamp(1.6rem, 3.2vw, 2.3rem);
     line-height: 1.15;
     margin: 0 0 8px;
+    overflow-wrap: break-word;
+    hyphens: auto;
+  }
+  @media (max-width: 400px) {
+    .lg-doc h1 {
+      font-size: 1.32rem;
+    }
   }
   .lg-ed {
     margin: 0 0 24px;

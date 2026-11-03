@@ -574,6 +574,9 @@ const sfx = lang === 'en' ? '-en' : '';
       aspect-ratio: 390 / 844;
       border-radius: 36px;
       scrollbar-width: none;
+      /* полоса «статус-бара» под вырезом камеры — экран не начинается под ним */
+      padding-top: 46px;
+      background: #f4f6fb;
     }
     .device__screen::-webkit-scrollbar {
       display: none;

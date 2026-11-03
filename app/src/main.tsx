@@ -8,6 +8,7 @@ import { AuthProvider } from './lib/auth';
 import { ToastProvider } from './components/ui';
 import './styles.css';
 import { initMonitoring, reportError, Sentry } from './lib/monitoring';
+import { initScrollHints } from './lib/scrollHints';
 import { ApiError } from './lib/api';
 import { CrashScreen } from './components/CrashScreen';
 
@@ -51,3 +52,5 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     </Sentry.ErrorBoundary>
   </React.StrictMode>,
 );
+
+initScrollHints();

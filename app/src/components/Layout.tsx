@@ -104,7 +104,7 @@ export default function Layout() {
   return (
     <div className="shell">
       <div className="topbar-mobile">
-        <button className="icon-btn" onClick={() => setOpen(true)} aria-label="menu">
+        <button className="icon-btn" onClick={() => setOpen(true)} aria-label={t("nav.menu")}>
           <Menu size={22} />
         </button>
         <Logo size={22} />

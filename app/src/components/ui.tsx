@@ -141,7 +141,17 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key:
   return (
     <div className="tabs" role="tablist">
       {tabs.map((t) => (
-        <button key={t.key} role="tab" aria-selected={value === t.key} className={value === t.key ? 'on' : ''} onClick={() => onChange(t.key)}>
+        <button
+          key={t.key}
+          role="tab"
+          aria-selected={value === t.key}
+          className={value === t.key ? 'on' : ''}
+          onClick={(e) => {
+            // на телефоне вкладки листаются вбок — выбранную подтягиваем в видимую область
+            e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+            onChange(t.key);
+          }}
+        >
           {t.label}
         </button>
       ))}

@@ -1,6 +1,7 @@
 /** Тексты раздела «Подписка и кредиты» и лимитов вакансий (ТЗ «Тарифы, кредиты и лимиты вакансий», ред. 1.1). */
 export const BILLING: Record<string, [string, string]> = {
   'nav.billing': ['Подписка и кредиты', 'Plan & credits'],
+  'nav.menu': ['Меню', 'Menu'],
   'cw.available': ['Доступно анализов', 'Analyses available'],
   'cw.free': ['свободно для вакансий: {n}', 'free to allocate: {n}'],
   'cw.queued': ['в очереди: {n}', 'queued: {n}'],

@@ -128,6 +128,43 @@ h4 {
   background: var(--navy-900);
   color: #fff;
   --mark-gap: var(--navy-900);
+  /* на невысоких экранах меню прокручивается, «Выйти» и язык не обрезаются */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+@media (max-height: 760px) {
+  .sidebar {
+    padding-top: 14px;
+    padding-bottom: 12px;
+  }
+  .sidebar__logo {
+    padding-bottom: 12px;
+  }
+  .sidebar__org {
+    margin-bottom: 8px;
+  }
+  .sidebar .nav-link {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+}
+@media (max-height: 700px) {
+  .sidebar {
+    gap: 2px;
+  }
+  .sidebar__logo {
+    padding-bottom: 8px;
+  }
+  .sidebar .nav-link {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .sidebar__user {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
 }
 .sidebar__logo {
   padding: 4px 10px 22px;
@@ -1238,8 +1275,15 @@ table.table {
 }
 .auth__box {
   width: min(400px, 100%);
+  min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
+}
+/* длинный email или слово не раздвигают форму на узком экране */
+.auth__box p,
+.auth__box .alert {
+  overflow-wrap: anywhere;
 }
 .auth__box h1 {
   font-family: var(--font-display);
@@ -1424,6 +1468,9 @@ table.table {
 @media (max-width: 900px) {
   .shell {
     grid-template-columns: 1fr;
+    /* на коротких страницах верхняя панель не растягивается по высоте */
+    grid-template-rows: auto 1fr;
+    align-content: start;
   }
   .sidebar {
     position: fixed;
@@ -2011,4 +2058,44 @@ details.more[open] > summary::before { content: '▾'; }
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+/* подсказка «можно листать вбок» у таблиц и вкладок на узком экране */
+.table-wrap.more-r,
+.tabs.more-r,
+.report__table.more-r {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent);
+}
+.table-wrap.more-l,
+.tabs.more-l,
+.report__table.more-l {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 40px);
+  mask-image: linear-gradient(to right, transparent, #000 40px);
+}
+.table-wrap.more-l.more-r,
+.tabs.more-l.more-r,
+.report__table.more-l.more-r {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 56px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 56px), transparent);
+}
+
+.rq-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+@media (max-width: 420px) {
+  .modal {
+    padding: 20px 18px;
+  }
+  /* на узком телефоне — главная кнопка сверху, обе на всю ширину */
+  .rq-actions {
+    flex-direction: column-reverse;
+  }
+  .rq-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
 }

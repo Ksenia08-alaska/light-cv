@@ -18,7 +18,7 @@ const sc = all.science;
       {
         d.items.map((m) => (
           <div class="stat" data-reveal>
-            <p class="stat__value">{m.prefix || ''}<b data-count={m.value}>{m.value}</b>{m.suffix}</p>
+            <p class="stat__value">{m.prefix && <span class="stat__pre">{m.prefix}</span>}<b data-count={m.value}>{m.value}</b>{m.suffix}</p>
             <p class="stat__text">{m.text}</p>
             <a class="stat__src" href={m.url} target="_blank" rel="noopener">{m.src} ↗</a>
           </div>
@@ -89,10 +89,18 @@ const sc = all.science;
     margin: 0;
     font-family: var(--font-display);
     font-weight: 800;
-    font-size: clamp(3.4rem, 7vw, 6.2rem);
+    /* число не должно залезать на соседнюю колонку ни на какой ширине */
+    font-size: clamp(2.6rem, 4.4vw, 4.3rem);
     line-height: 1;
     letter-spacing: -0.04em;
     color: var(--navy-900);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .stat__pre {
+    font-size: 0.5em;
+    letter-spacing: 0;
+    margin-right: 0.12em;
   }
   .stat__value b {
     font-weight: inherit;
