@@ -719,6 +719,54 @@ function form() {
   });
 }
 
+/* ---------------- Фото в тёмных блоках: раскрытие, параллакс, отклик на курсор ---------------- */
+function photoBands() {
+  const bands = $$('[data-pband]');
+  if (!bands.length || reduce) return;
+  const fine = window.matchMedia('(pointer: fine)').matches;
+  bands.forEach((band) => {
+    const frame = $('[data-pband-frame]', band);
+    const media = $('[data-pband-media]', band);
+    if (!frame || !media) return;
+    // кадр «раскрывается» из скруглённого окна во всю ширину по мере прокрутки
+    gsap.fromTo(
+      frame,
+      { clipPath: 'inset(7% 5% 7% 5% round 28px)' },
+      { clipPath: 'inset(0% 0% 0% 0% round 0px)', ease: 'none', scrollTrigger: { trigger: band, start: 'top 95%', end: 'top 30%', scrub: 0.6 } },
+    );
+    // лёгкий параллакс и «наезд» камеры
+    gsap.fromTo(
+      media,
+      { yPercent: -4, scale: 1.12 },
+      { yPercent: 4, scale: 1.02, ease: 'none', scrollTrigger: { trigger: band, start: 'top bottom', end: 'bottom top', scrub: true } },
+    );
+    if (!fine) return;
+    const sec = band.closest('section');
+    if (!sec) return;
+    const qx = gsap.quickTo(media, 'x', { duration: 1.4, ease: 'power3.out' });
+    const qy = gsap.quickTo(media, 'y', { duration: 1.4, ease: 'power3.out' });
+    sec.addEventListener('pointermove', (e) => {
+      const r = band.getBoundingClientRect();
+      if (e.clientY < r.top || e.clientY > r.bottom) {
+        band.classList.remove('is-lit');
+        return;
+      }
+      const nx = e.clientX / window.innerWidth - 0.5;
+      const ny = (e.clientY - r.top) / r.height - 0.5;
+      qx(-nx * 18);
+      qy(-ny * 10);
+      band.style.setProperty('--lx', `${((e.clientX - r.left) / r.width) * 100}%`);
+      band.style.setProperty('--ly', `${((e.clientY - r.top) / r.height) * 100}%`);
+      band.classList.add('is-lit');
+    });
+    sec.addEventListener('pointerleave', () => {
+      qx(0);
+      qy(0);
+      band.classList.remove('is-lit');
+    });
+  });
+}
+
 /* ---------------- Запуск ---------------- */
 initConsent();
 runPreloader();
@@ -727,6 +775,7 @@ manifesto();
 how();
 curtains();
 painStack();
+photoBands();
 modesScroll();
 reveals();
 glowCards();

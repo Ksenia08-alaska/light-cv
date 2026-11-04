@@ -1,5 +1,6 @@
 ---
 import { t, type Lang } from '../i18n';
+import PhotoBand from './PhotoBand.astro';
 interface Props {
   lang: Lang;
 }
@@ -7,7 +8,8 @@ const d = t(Astro.props.lang).how;
 ---
 
 <section class="section how" id="how" data-how>
-  <div class="container">
+  <PhotoBand name="interview" bg="#040A1C" pos="62% 22%" posM="66% 20%" alt={Astro.props.lang === 'en' ? 'A job interview at the office' : 'Собеседование в офисе'} />
+  <div class="container how__body">
     <div class="how__head">
       <span class="kicker" data-reveal>{d.kicker}</span>
       <h2 class="h2" data-reveal>{d.title}</h2>
@@ -167,6 +169,17 @@ const d = t(Astro.props.lang).how;
   }
   .how__head {
     max-width: 52rem;
+  }
+  /* заголовок ложится на нижнюю, затемнённую часть фото */
+  .how__body {
+    position: relative;
+    z-index: 1;
+    margin-top: calc(-1 * clamp(110px, 13vw, 210px));
+  }
+  @media (max-width: 760px) {
+    .how__body {
+      margin-top: calc(-1 * clamp(70px, 18vw, 120px));
+    }
   }
   .pillars {
     margin-top: clamp(1.6rem, 3vw, 2.4rem);

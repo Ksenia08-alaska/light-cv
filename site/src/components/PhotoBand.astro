@@ -1,0 +1,105 @@
+---
+/**
+ * Фотография-«окно» в верхней части тёмного блока.
+ * Снизу и слева плавно уходит в цвет блока, поэтому заголовок блока ложится на неё без рамок.
+ * При прокрутке фото «раскрывается» и мягко смещается (параллакс), на компьютере слегка следует за курсором.
+ */
+interface Props {
+  name: 'interview' | 'team';
+  alt: string;
+  /** цвет фона блока — в него уходит фото */
+  bg: string;
+  /** точка кадра на компьютере и на телефоне (object-position) */
+  pos?: string;
+  posM?: string;
+}
+const { name, alt, bg, pos = '60% 35%', posM = '60% 35%' } = Astro.props;
+const src = (w: number) => `/photos/${name}-${w}.webp`;
+---
+
+<div class="pband" data-pband style={`--band-bg:${bg};--pos:${pos};--pos-m:${posM}`}>
+  <div class="pband__frame" data-pband-frame>
+    <div class="pband__media" data-pband-media>
+      <img
+        src={src(1672)}
+        srcset={`${src(640)} 640w, ${src(1024)} 1024w, ${src(1672)} 1672w`}
+        sizes="100vw"
+        alt={alt}
+        width="1672"
+        height="941"
+        loading="lazy"
+        decoding="async"
+      />
+    </div>
+    <span class="pband__shade" aria-hidden="true"></span>
+    <span class="pband__light" aria-hidden="true"></span>
+  </div>
+</div>
+
+<style>
+  .pband {
+    --band-h: clamp(300px, 44vw, 620px);
+    position: relative;
+    height: var(--band-h);
+    /* фото начинается от верхнего края блока */
+    margin-top: calc(-1 * clamp(80px, 12vw, 160px));
+    pointer-events: none;
+  }
+  .pband__frame {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    /* начальное состояние для анимации раскрытия задаёт скрипт */
+  }
+  .pband__media {
+    position: absolute;
+    inset: -6% -3%;
+    will-change: transform;
+  }
+  .pband__media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: var(--pos);
+    display: block;
+  }
+  /* плавный переход в цвет блока: сверху чуть, снизу полностью, слева — под текст */
+  .pband__shade {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(to bottom, var(--band-bg) 0%, transparent 9%, transparent 46%, color-mix(in srgb, var(--band-bg) 70%, transparent) 72%, var(--band-bg) 100%),
+      linear-gradient(to right, var(--band-bg) 0%, color-mix(in srgb, var(--band-bg) 78%, transparent) 22%, transparent 52%),
+      linear-gradient(to left, color-mix(in srgb, var(--band-bg) 55%, transparent) 0%, transparent 18%);
+  }
+  /* едва заметный тёплый блик, который следует за курсором */
+  .pband__light {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(520px circle at var(--lx, 70%) var(--ly, 30%), rgba(247, 201, 72, 0.1), transparent 60%);
+    mix-blend-mode: screen;
+    opacity: 0;
+    transition: opacity 0.6s;
+  }
+  .pband.is-lit .pband__light {
+    opacity: 1;
+  }
+  @media (max-width: 760px) {
+    .pband {
+      --band-h: clamp(240px, 70vw, 420px);
+    }
+    .pband__media img {
+      object-position: var(--pos-m);
+    }
+    .pband__shade {
+      background:
+        linear-gradient(to bottom, var(--band-bg) 0%, transparent 9%, transparent 40%, color-mix(in srgb, var(--band-bg) 75%, transparent) 70%, var(--band-bg) 100%),
+        linear-gradient(to right, color-mix(in srgb, var(--band-bg) 55%, transparent) 0%, transparent 40%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pband__light {
+      display: none;
+    }
+  }
+</style>

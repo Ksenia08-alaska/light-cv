@@ -1,6 +1,7 @@
 ---
 import { t, type Lang } from '../i18n';
 import { APP_URL } from '../config';
+import PhotoBand from './PhotoBand.astro';
 interface Props {
   lang: Lang;
 }
@@ -14,6 +15,7 @@ const icons = [
 ---
 
 <section class="section pulse" id="pulse">
+  <PhotoBand name="team" bg="#081430" pos="58% 18%" posM="62% 16%" alt={Astro.props.lang === 'en' ? 'A team planning work at a whiteboard' : 'Команда планирует работу у доски'} />
   <div class="pulse__glow" aria-hidden="true"></div>
   <div class="container pulse__grid">
     <div class="pulse__text">
@@ -106,6 +108,9 @@ const icons = [
   }
   .pulse__grid {
     position: relative;
+    z-index: 1;
+    /* текст начинается на нижней, затемнённой части фото */
+    margin-top: calc(-1 * clamp(110px, 13vw, 210px));
     display: grid;
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
     gap: clamp(40px, 6vw, 96px);
@@ -329,6 +334,11 @@ const icons = [
   @media (max-width: 960px) {
     .pulse__grid {
       grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 760px) {
+    .pulse__grid {
+      margin-top: calc(-1 * clamp(70px, 18vw, 120px));
     }
     .pulse__visual {
       justify-self: start;
