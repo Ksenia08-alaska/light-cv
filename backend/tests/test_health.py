@@ -191,7 +191,7 @@ class HealthTest(TestCase):
         self.assertEqual(self.lead_api.post("/api/health/employees", {"full_name": "X", "email": "x@a.test"}, format="json").status_code, 403)
 
     def test_hire_from_candidate(self):
-        call_command("demo", password="Demo-Pass-2026")
+        call_command("demo", password="Demo-Pass-2026", force=True)
         from apps.accounts.models import Organization
         from apps.recruiting.models import Application
 

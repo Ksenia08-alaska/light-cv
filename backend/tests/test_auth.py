@@ -95,6 +95,19 @@ class AuthTest(TestCase):
         c.patch(f"/api/roles/{camp['roles'][0]['id']}", {"criteria_confirmed": True}, format="json")
         self.assertEqual(c.post(f"/api/campaigns/{camp['id']}/publish").status_code, 200)
 
+    def test_demo_account_logs_in_without_code(self):
+        from apps.accounts.models import Membership, Organization
+
+        demo = User.objects.create_user("demo@lightcv.local", "Str0ng-Passw0rd", email_verified=True)
+        Membership.objects.create(user=demo, organization=Organization.objects.create(name="Демо"), role="owner")
+        mail.outbox.clear()
+        r = self.login("demo@lightcv.local", device="new-device-0123456789abcd")
+        self.assertIn("access", r.json())  # сразу в кабинет, письмо с кодом не отправляется
+        self.assertFalse(mail.outbox)
+        # остальные — по-прежнему с кодом
+        self.signup()
+        self.assertIn("challenge", self.login("owner@acme.test", device="other-device-0123456789ab").json())
+
     def test_five_wrong_codes_burn_the_code(self):
         c, r = self.signup(verify=False)
         ch, dev = r["challenge"], self.device("owner@acme.test")

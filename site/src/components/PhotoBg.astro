@@ -1,0 +1,115 @@
+---
+/**
+ * Фото-фон блока «Light»: снимок приглушён в тёмно-синий тон и растворяется в цвет блока,
+ * а круг «света» проявляет его в цвете — на компьютере за курсором, без курсора сам ходит по лицам (points).
+ * Лёгкий параллакс при прокрутке. Текст блока лежит поверх и всегда читается.
+ */
+interface Props {
+  name: 'interview' | 'team';
+  alt: string;
+  /** цвет фона блока — в него растворяется фото */
+  bg: string;
+  /** точки «лиц» в процентах кадра — по ним ходит свет */
+  points: [number, number][];
+  pos?: string;
+}
+const { name, alt, bg, points, pos = '55% 30%' } = Astro.props;
+const src = (w: number) => `/photos/${name}-${w}.webp`;
+const srcset = `${src(640)} 640w, ${src(1024)} 1024w, ${src(1672)} 1672w`;
+---
+
+<div class="pbg" data-pbg data-points={JSON.stringify(points)} style={`--bg:${bg};--pos:${pos};--mx:${points[0][0]}%;--my:${points[0][1]}%`}>
+  <div class="pbg__media" data-pbg-media>
+    <img class="pbg__base" src={src(1672)} srcset={srcset} sizes="100vw" alt={alt} width="1672" height="941" loading="lazy" decoding="async" />
+    <span class="pbg__tint" aria-hidden="true"></span>
+    <img class="pbg__lit" src={src(1672)} srcset={srcset} sizes="100vw" alt="" aria-hidden="true" width="1672" height="941" loading="lazy" decoding="async" />
+    <span class="pbg__glow" aria-hidden="true"></span>
+  </div>
+  <span class="pbg__shade" aria-hidden="true"></span>
+</div>
+
+<style>
+  .pbg {
+    --r: 260px;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    /* фото — на первый экран блока, ниже блок продолжается своим цветом */
+    /* высота по пропорции снимка — кадр не увеличивается, люди видны целиком */
+    height: min(100%, clamp(560px, 58vw, 1080px));
+    overflow: hidden;
+    z-index: 0;
+    pointer-events: none;
+  }
+  :global(.js) .pbg {
+    --r: 0px;
+  }
+  .pbg__media {
+    position: absolute;
+    inset: -5% 0;
+    will-change: transform;
+  }
+  .pbg img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: var(--pos);
+    display: block;
+  }
+  /* приглушённый слой: монохром в тёмно-синем */
+  .pbg__base {
+    filter: saturate(0.55) brightness(0.78) contrast(1.06);
+  }
+  .pbg__tint {
+    position: absolute;
+    inset: 0;
+    background: #12306e;
+    mix-blend-mode: color;
+    opacity: 0.38;
+  }
+  /* настоящий цвет — только в круге света */
+  .pbg__lit {
+    filter: brightness(1.08) saturate(1.05);
+    -webkit-mask-image: radial-gradient(circle var(--r) at var(--mx) var(--my), #000 0%, rgba(0, 0, 0, 0.85) 35%, transparent 100%);
+    mask-image: radial-gradient(circle var(--r) at var(--mx) var(--my), #000 0%, rgba(0, 0, 0, 0.85) 35%, transparent 100%);
+  }
+  .pbg__glow {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle calc(var(--r) * 1.25) at var(--mx) var(--my), rgba(247, 201, 72, 0.18), rgba(247, 201, 72, 0.05) 55%, transparent 72%);
+    mix-blend-mode: screen;
+  }
+  /* растворение в цвет блока: слева под текст, снизу, немного сверху */
+  .pbg__shade {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(to bottom, var(--bg) 0%, transparent 10%, transparent 60%, color-mix(in srgb, var(--bg) 70%, transparent) 84%, var(--bg) 100%),
+      linear-gradient(to right, color-mix(in srgb, var(--bg) 92%, transparent) 0%, color-mix(in srgb, var(--bg) 70%, transparent) 24%, color-mix(in srgb, var(--bg) 15%, transparent) 46%, transparent 58%);
+  }
+  @media (max-width: 900px) {
+    .pbg {
+      height: min(100%, clamp(520px, 150vw, 860px));
+    }
+    /* на планшете и телефоне текст идёт поверх всей ширины — фон темнее */
+    .pbg__base {
+      filter: saturate(0.6) brightness(0.72) contrast(1.05);
+    }
+    .pbg__shade {
+      background:
+        linear-gradient(to bottom, var(--bg) 0%, color-mix(in srgb, var(--bg) 10%, transparent) 8%, color-mix(in srgb, var(--bg) 35%, transparent) 45%, color-mix(in srgb, var(--bg) 80%, transparent) 80%, var(--bg) 100%),
+        linear-gradient(to right, color-mix(in srgb, var(--bg) 50%, transparent) 0%, transparent 60%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pbg {
+      --r: 0px !important;
+    }
+    .pbg__glow {
+      display: none;
+    }
+  }
+</style>

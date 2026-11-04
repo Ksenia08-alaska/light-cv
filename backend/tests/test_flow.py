@@ -300,8 +300,27 @@ class FullFlowTest(TestCase):
 
 class DemoCommandTest(TestCase):
     def test_demo(self):
-        call_command("demo", candidates=6)
+        call_command("demo", candidates=6, force=True)
         self.assertEqual(Application.objects.filter(status="submitted").count(), 6)
         self.assertTrue(User.objects.filter(email="demo@lightcv.local").exists())
         self.assertTrue(Membership.objects.filter(role="owner").exists())
         self.assertTrue(Plan.objects.filter(is_trial=True).exists())
+
+    def test_demo_blocked_on_production_and_removed(self):
+        from django.core.management.base import CommandError
+
+        with self.assertRaises(CommandError):
+            call_command("demo", candidates=2)  # в тестах DEBUG=False, как на рабочем сервере
+        call_command("demo", candidates=3, force=True)
+        real = User.objects.create_user("owner@real.by", "Str0ng-Passw0rd")
+        org = Organization.objects.create(name="Настоящая")
+        Membership.objects.create(user=real, organization=org, role="owner")
+        out = io.StringIO()
+        call_command("remove_demo", stdout=out)
+        self.assertTrue(User.objects.filter(email="demo@lightcv.local").exists())  # без --yes ничего не удаляется
+        call_command("remove_demo", yes=True, stdout=out)
+        self.assertFalse(User.objects.filter(email__endswith="@lightcv.local").exists())
+        self.assertFalse(Organization.objects.filter(name="Демо-компания").exists())
+        self.assertFalse(Application.objects.exists())
+        self.assertTrue(Organization.objects.filter(name="Настоящая").exists())
+        self.assertTrue(User.objects.filter(email="owner@real.by").exists())

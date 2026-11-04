@@ -283,8 +283,11 @@ def _check_access(user):
 
 
 def _skip_code(user) -> bool:
-    """Без кода: почта не настроена (локальная разработка) или демо-аккаунты *.local в режиме разработки."""
-    return not settings.REQUIRE_EMAIL_VERIFICATION or (settings.DEBUG and user.email.endswith(".local"))
+    """Без кода: почта не настроена (локальная разработка), демо-аккаунты *.local в режиме разработки
+    и адреса из CODE_EXEMPT_EMAILS (демо-кабинет — такого ящика не существует, код до него не дойдёт)."""
+    if not settings.REQUIRE_EMAIL_VERIFICATION or (settings.DEBUG and user.email.endswith(".local")):
+        return True
+    return user.email.lower() in {e.lower() for e in settings.CODE_EXEMPT_EMAILS}
 
 
 def _login_done(user, request, device=None) -> dict:

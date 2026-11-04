@@ -30,9 +30,16 @@ class Command(BaseCommand):
         parser.add_argument("--password", default="LightDemo2026!")
         parser.add_argument("--candidates", type=int, default=18)
         parser.add_argument("--ai", action="store_true", help="Прогнать ИИ-анализ по кандидатам демо-компании (без писем)")
+        parser.add_argument("--force", action="store_true", help="Разрешить создание демо на рабочем сервере (DEBUG=0)")
         parser.add_argument("--health", action="store_true", help="Добавить «Пульс команды»: команды, сотрудники, история опросов (без писем)")
 
     def handle(self, *args, ai=False, health=False, **opts):
+        from django.conf import settings
+        from django.core.management.base import CommandError
+
+        if not settings.DEBUG and not opts.get("force"):
+            raise CommandError("Это рабочий сервер: демо-данные здесь не создаются. Если очень нужно — добавьте --force.")
+        opts.pop("force", None)
         self._create(**opts)
         if health:
             from apps.health.demo import create as create_health

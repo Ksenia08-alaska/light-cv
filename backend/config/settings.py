@@ -184,6 +184,8 @@ _from = env("DEFAULT_FROM_EMAIL", "").strip() or EMAIL_HOST_USER or "no-reply@lo
 DEFAULT_FROM_EMAIL = _from if "<" in _from else f'{env("EMAIL_FROM_NAME", "Light CV")} <{_from}>'
 SERVER_EMAIL = DEFAULT_FROM_EMAIL
 PLATFORM_NOTIFY_EMAILS = env_list("PLATFORM_NOTIFY_EMAILS", "")
+# вход без кода подтверждения — только для демо-кабинета (ящик не существует)
+CODE_EXEMPT_EMAILS = env_list("CODE_EXEMPT_EMAILS", "demo@lightcv.local")
 
 # --- Фоновые задачи ---
 REDIS_URL = env("REDIS_URL", "")

@@ -719,50 +719,65 @@ function form() {
   });
 }
 
-/* ---------------- Фото в тёмных блоках: раскрытие, параллакс, отклик на курсор ---------------- */
-function photoBands() {
-  const bands = $$('[data-pband]');
-  if (!bands.length || reduce) return;
+/* ---------------- Фото-фоны «Light»: свет проявляет цвет, за курсором и сам по лицам; параллакс ---------------- */
+function photoBgs() {
+  const bgs = $$<HTMLElement>('[data-pbg]');
+  if (!bgs.length || reduce) return;
   const fine = window.matchMedia('(pointer: fine)').matches;
-  bands.forEach((band) => {
-    const frame = $('[data-pband-frame]', band);
-    const media = $('[data-pband-media]', band);
-    if (!frame || !media) return;
-    // кадр «раскрывается» из скруглённого окна во всю ширину по мере прокрутки
-    gsap.fromTo(
-      frame,
-      { clipPath: 'inset(7% 5% 7% 5% round 28px)' },
-      { clipPath: 'inset(0% 0% 0% 0% round 0px)', ease: 'none', scrollTrigger: { trigger: band, start: 'top 95%', end: 'top 30%', scrub: 0.6 } },
-    );
-    // лёгкий параллакс и «наезд» камеры
-    gsap.fromTo(
-      media,
-      { yPercent: -4, scale: 1.12 },
-      { yPercent: 4, scale: 1.02, ease: 'none', scrollTrigger: { trigger: band, start: 'top bottom', end: 'bottom top', scrub: true } },
-    );
+  bgs.forEach((bg) => {
+    const media = $('[data-pbg-media]', bg);
+    const sec = bg.closest('section');
+    if (!media || !sec) return;
+    let points: [number, number][] = [];
+    try {
+      points = JSON.parse(bg.dataset.points || '[]');
+    } catch {
+      points = [[55, 30]];
+    }
+    const radius = () => Math.min(380, Math.max(150, bg.clientWidth * 0.2));
+    // параллакс
+    gsap.fromTo(media, { yPercent: -5 }, { yPercent: 5, ease: 'none', scrollTrigger: { trigger: bg, start: 'top bottom', end: 'bottom top', scrub: true } });
+    // свет сам переходит от лица к лицу
+    const idle = gsap.timeline({ repeat: -1, paused: true });
+    points.forEach((_, i) => {
+      const [nx, ny] = points[(i + 1) % points.length];
+      idle.to(bg, { '--mx': `${nx}%`, '--my': `${ny}%`, duration: 3, ease: 'sine.inOut' }, '+=1.6');
+    });
+    let lit = false;
+    let follow = false;
+    new IntersectionObserver(
+      (entries) => {
+        const vis = entries[0].isIntersecting;
+        if (vis && !lit) {
+          lit = true;
+          gsap.to(bg, { '--r': `${radius()}px`, duration: 1.8, ease: 'power3.out', delay: 0.2 });
+        }
+        if (vis && !follow) idle.play();
+        if (!vis) idle.pause();
+      },
+      { threshold: 0.2 },
+    ).observe(bg);
+    window.addEventListener('resize', () => lit && gsap.set(bg, { '--r': `${radius()}px` }));
     if (!fine) return;
-    const sec = band.closest('section');
-    if (!sec) return;
-    const qx = gsap.quickTo(media, 'x', { duration: 1.4, ease: 'power3.out' });
-    const qy = gsap.quickTo(media, 'y', { duration: 1.4, ease: 'power3.out' });
+    // на компьютере свет следует за курсором, пока он над фото
     sec.addEventListener('pointermove', (e) => {
-      const r = band.getBoundingClientRect();
+      const r = bg.getBoundingClientRect();
       if (e.clientY < r.top || e.clientY > r.bottom) {
-        band.classList.remove('is-lit');
+        if (follow) {
+          follow = false;
+          idle.play();
+        }
         return;
       }
-      const nx = e.clientX / window.innerWidth - 0.5;
-      const ny = (e.clientY - r.top) / r.height - 0.5;
-      qx(-nx * 18);
-      qy(-ny * 10);
-      band.style.setProperty('--lx', `${((e.clientX - r.left) / r.width) * 100}%`);
-      band.style.setProperty('--ly', `${((e.clientY - r.top) / r.height) * 100}%`);
-      band.classList.add('is-lit');
+      if (!follow) {
+        follow = true;
+        idle.pause();
+      }
+      gsap.to(bg, { '--mx': `${((e.clientX - r.left) / r.width) * 100}%`, '--my': `${((e.clientY - r.top) / r.height) * 100}%`, duration: 0.7, ease: 'power3.out', overwrite: 'auto' });
     });
     sec.addEventListener('pointerleave', () => {
-      qx(0);
-      qy(0);
-      band.classList.remove('is-lit');
+      follow = false;
+      idle.play();
     });
   });
 }
@@ -775,7 +790,7 @@ manifesto();
 how();
 curtains();
 painStack();
-photoBands();
+photoBgs();
 modesScroll();
 reveals();
 glowCards();
