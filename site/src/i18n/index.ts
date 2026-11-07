@@ -27,10 +27,10 @@ export function t(lang: Lang) {
 }
 
 /** Языки сайта: код, адрес главной, подписи для переключателя */
-export const LANGS: { code: Lang; href: string; short: string; name: string }[] = [
-  { code: 'ru', href: '/', short: 'RU', name: 'Русский' },
-  { code: 'en', href: '/en/', short: 'EN', name: 'English' },
-  { code: 'id', href: '/id/', short: 'ID', name: 'Bahasa Indonesia' },
+export const LANGS: { code: Lang; href: string; short: string; name: string; label: string }[] = [
+  { code: 'ru', href: '/', short: 'RU', name: 'Русский', label: 'Русский' },
+  { code: 'en', href: '/en/', short: 'EN', name: 'English', label: 'English' },
+  { code: 'id', href: '/id/', short: 'ID', name: 'Bahasa Indonesia', label: 'Indonesia' },
 ];
 
 /** Главная страница на языке lang */

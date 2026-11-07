@@ -60,7 +60,7 @@ def employee_welcome(e):
     org = e.organization
     first = e.full_name.split()[0]
     send_later(
-        tr(L, f"{org.name}: ваша страница «Пульс команды»", f"{org.name}: your Team Pulse page", f"{org.name}: halaman Denyut Tim Anda"), [e.email],
+        tr(L, f"{org.name}: ваша страница «Пульс команды»", f"{org.name}: your Team Pulse page", f"{org.name}: halaman Denyut tim Anda"), [e.email],
         lang=L, from_name=_from(org, L), footer=_foot(org, L),
         title=tr(L, f"Здравствуйте, {first}!", f"Hello, {first}!", f"Halo, {first}!"),
         lines=[tr(L, f"{org.name} использует Light CV, чтобы раз в две недели узнавать, как работается командам: хватает ли сил, понятны ли задачи, есть ли поддержка.",
@@ -224,7 +224,7 @@ def adaptation_done(check):
 def pulse_preview(org, email: str, token: str, lang: str = "ru", sender=None):
     L = _L(lang)
     name = org.name if org else "Light CV"
-    send_later(tr(L, f"{name}: пробный опрос «Пульс команды»", f"{name}: Team pulse — sample survey", f"{name}: contoh survei Denyut Tim"), [email],
+    send_later(tr(L, f"{name}: пробный опрос «Пульс команды»", f"{name}: Team pulse — sample survey", f"{name}: contoh survei Denyut tim"), [email],
                lang=L, from_name=_from(org, L) if org else None, footer=_foot(org, L) if org else None,
                title=tr(L, "Так выглядит опрос для сотрудников", "This is what employees receive", "Seperti inilah survei yang diterima karyawan"),
                lines=[tr(L, "Это пробный опрос: 14 вопросов, около 3 минут. Ответы никуда не сохраняются и не попадают в результаты команды.",
