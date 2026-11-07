@@ -146,7 +146,7 @@ function Shell({ children, title, progress, foot }: { children: ReactNode; title
             {title}
           </span>
           <div className="seg">
-            {(['ru', 'en'] as Lang[]).map((l) => (
+            {(['ru', 'en', 'id'] as Lang[]).map((l) => (
               <button
                 key={l}
                 className={lang === l ? 'on' : ''}

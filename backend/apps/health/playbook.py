@@ -102,6 +102,64 @@ M = [
      ["Announce decisions before they take effect and explain why", "Give the team a chance to ask questions", "Collect short feedback after changes"],
      "Через 2 замера «Руководство и изменения» выше 60", "In 2 measurements “Leadership and change” is above 60"),
 ]
+# индонезийский: код → (заголовок, шаги, проверка)
+M_ID = {
+    "W1": ("Tinjau beban kerja dan hilangkan yang tidak perlu",
+           ["Pada rapat berikutnya, catat bersama tim semua tugas dan tenggat saat ini", "Tandai apa yang bisa ditunda, dibatalkan, atau dialihkan",
+            "Tetapkan 3 prioritas utama untuk 2 minggu dan sampaikan kepada semua orang"],
+           "Dalam 2 survei “Beban kerja yang wajar” di atas 60 atau naik 10+"),
+    "W2": ("Lindungi waktu pemulihan",
+           ["Sepakati jam tanpa pesan mendesak (misalnya setelah pukul 19.00)", "Jangan memberi tugas dengan tenggat “kemarin” tanpa kesepakatan",
+            "Pastikan lembur diganti dengan cuti"],
+           "Dalam 2 survei “Energi” dan “Beban kerja” tidak lebih rendah dari sekarang"),
+    "E1": ("Kurangi kelelahan tim",
+           ["Tanyakan dalam rapat apa yang paling menguras tenaga", "Hapus satu rapat atau laporan rutin yang sebenarnya tidak diperlukan",
+            "Periksa apakah semua orang mengambil cuti sesuai jadwal"],
+           "Dalam 2 survei “Energi dan pemulihan” di atas 60"),
+    "C1": ("Perjelas tugas dan ekspektasi",
+           ["Untuk setiap peran, tulis 3–5 tanggung jawab utama dan kriteria “dikerjakan dengan baik”", "Bahas secara empat mata dengan setiap karyawan",
+            "Sepakati siapa yang memutuskan tugas yang diperdebatkan"],
+           "Dalam 2 survei “Kejelasan tugas” di atas 60"),
+    "S1": ("Pertemuan empat mata secara rutin",
+           ["Jadwalkan 20 menit empat mata dengan setiap orang setiap 2 minggu", "Mulailah dengan “apa yang menghambat pekerjaanmu?”",
+            "Catat kesepakatan dan bahas kembali pada pertemuan berikutnya"],
+           "Dalam 2 survei “Dukungan” di atas 60"),
+    "S2": ("Bangun saling bantu dalam tim",
+           ["Tunjuk pendamping untuk karyawan baru dan rekan yang kelebihan beban", "Adakan panggilan singkat mingguan “siapa yang butuh bantuan”",
+            "Akui secara terbuka ketika rekan saling membantu"],
+           "Dalam 2 survei “Dukungan” dan “Rasa memiliki” minimal 60"),
+    "P1": ("Buat aman untuk membicarakan masalah",
+           ["Atasan lebih dulu menceritakan kesalahannya dan pelajaran yang diambil", "Dalam evaluasi, bahas penyebab, bukan siapa yang salah",
+            "Berterima kasih atas setiap peringatan risiko yang disampaikan"],
+           "Dalam 2 survei “Keamanan psikologis” di atas 60"),
+    "P2": ("Beri setiap orang kesempatan bicara dalam rapat",
+           ["Sebelum memutuskan, tanyakan pendapat semua orang secara bergiliran, mulai dari yang paling junior",
+            "Sediakan saluran anonim untuk pertanyaan (formulir atau kotak)", "Jawab pertanyaan dari saluran anonim secara terbuka kepada seluruh tim"],
+           "Dalam 2 survei “Keamanan psikologis” dan “Saling menghormati” tidak lebih rendah dari sekarang"),
+    "B1": ("Perkuat rasa memiliki dalam tim",
+           ["Tunjukkan kepada tim bagaimana pekerjaannya memengaruhi hasil perusahaan", "Adakan pertemuan bersama singkat dengan hasil dan ucapan terima kasih",
+            "Libatkan karyawan jarak jauh dan karyawan baru dalam diskusi secara setara"],
+           "Dalam 2 survei “Rasa memiliki dalam tim” di atas 60"),
+    "R1": ("Sepakati aturan komunikasi dan penanganan konflik",
+           ["Rumuskan 4–5 aturan komunikasi bersama tim", "Tentukan kepada siapa harus melapor jika konflik tidak selesai di antara mereka sendiri",
+            "Tangani situasi tegang dalam satu minggu, jangan ditunda"],
+           "Dalam 2 survei “Saling menghormati dan perbedaan pendapat” di atas 60"),
+    "J1": ("Cari tahu apa yang menurunkan kepuasan",
+           ["Adakan pertemuan empat mata singkat: apa yang disukai, apa yang tidak", "Pilih 1–2 penyebab yang dapat diubah perusahaan dalam sebulan",
+            "Sampaikan kepada tim apa yang akan diubah dan kapan"],
+           "Dalam 2 survei “Kepuasan kerja” di atas 60"),
+    "M1": ("Hubungkan pekerjaan dengan hasilnya",
+           ["Tunjukkan kepada tim umpan balik pelanggan dan hasil pekerjaannya", "Saat memberi tugas, jelaskan “mengapa”, bukan hanya “apa”",
+            "Akui kontribusi orang-orang tertentu terhadap hasil bersama"],
+           "Dalam 2 survei “Makna pekerjaan” di atas 60"),
+    "G1": ("Rencana pengembangan untuk setiap orang",
+           ["Tanyakan kepada setiap orang keterampilan apa yang ingin dikembangkan dalam enam bulan", "Berikan tugas atau pelatihan untuk keterampilan itu",
+            "Tinjau kembali rencana setelah 2 bulan"],
+           "Dalam 2 pengukuran “Pengembangan” di atas 60"),
+    "L1": ("Jelaskan perubahan sejak awal",
+           ["Umumkan keputusan sebelum berlaku dan jelaskan alasannya", "Beri tim kesempatan untuk bertanya", "Kumpulkan umpan balik singkat setelah perubahan"],
+           "Dalam 2 pengukuran “Kepemimpinan dan perubahan” di atas 60"),
+}
 MEASURES = {m[0]: m for m in M}
 BY_INDEX: dict[str, list[str]] = {}
 for _m in M:
@@ -110,13 +168,17 @@ for _m in M:
 
 def _measure(code: str, lang: str, why: str = "") -> dict:
     c, index, src, tru, ten, sru, sen, kru, ken = MEASURES[code]
-    en = lang == "en"
-    return {"code": c, "index": index, "title": ten if en else tru, "steps": sen if en else sru, "check": ken if en else kru,
-            "source": SOURCES[src], "why": why}
+    if lang == "id" and code in M_ID:
+        title, steps, check = M_ID[code]
+    elif lang == "en":
+        title, steps, check = ten, sen, ken
+    else:
+        title, steps, check = tru, sru, kru
+    return {"code": c, "index": index, "title": title, "steps": steps, "check": check, "source": SOURCES[src], "why": why}
 
 
 def _label(key: str, lang: str) -> str:
-    return INDICES[key]["en" if lang == "en" else "ru"]
+    return INDICES[key][lang if lang in ("en", "id") else "ru"]
 
 
 def _fmt_delta(d: float | None) -> str:
@@ -151,8 +213,9 @@ def analyze(org, team, lang: str = "ru", use_ai: bool = True) -> dict:
         out["measures"], out["source"] = picked, "ai"
     else:
         out["measures"] = [
-            _measure(BY_INDEX[p["index"]][0], lang, f"«{p['label']}» — {p['value']} из 100{_fmt_delta(p['delta'])}" if lang != "en"
-                     else f"“{p['label']}” — {p['value']} of 100{_fmt_delta(p['delta'])}")
+            _measure(BY_INDEX[p["index"]][0], lang, {"en": f"“{p['label']}” — {p['value']} of 100{_fmt_delta(p['delta'])}",
+                                                     "id": f"“{p['label']}” — {p['value']} dari 100{_fmt_delta(p['delta'])}"}.get(
+                lang, f"«{p['label']}» — {p['value']} из 100{_fmt_delta(p['delta'])}"))
             for p in problems if p["index"] in BY_INDEX
         ]
     return out
@@ -167,7 +230,7 @@ def _ai_pick(org, team, cycle: int, problems: list[dict], lang: str) -> list[dic
     cached = cache.get(key)
     if cached is not None:
         return cached or None
-    options = [{"code": c, "for": MEASURES[c][1], "title": MEASURES[c][3 if lang != "en" else 4]}
+    options = [{"code": c, "for": MEASURES[c][1], "title": MEASURES[c][4 if lang in ("en", "id") else 3]}
                for p in problems for c in BY_INDEX.get(p["index"], [])]
     allowed = {o["code"] for o in options}
     system = (
@@ -176,7 +239,8 @@ def _ai_pick(org, team, cycle: int, problems: list[dict], lang: str) -> list[dic
         "опираясь только на переданные числа. Не придумывай новых мер, фактов и диагнозов, не делай выводов о конкретных людях. "
         "Ответ — один JSON-объект."
     )
-    user = json.dumps({"language": lang, "problems": [{k: p[k] for k in ("index", "label", "value", "delta")} for p in problems],
+    lang_name = {"ru": "Russian", "en": "English", "id": "Indonesian (Bahasa Indonesia)"}.get(lang, "Russian")
+    user = json.dumps({"language": lang_name, "problems": [{k: p[k] for k in ("index", "label", "value", "delta")} for p in problems],
                        "options": options, "output_format": {"picks": [{"code": "код из options", "why": "1 предложение"}]}}, ensure_ascii=False)
     try:
         data = chat_json(system, user, {"picks": list}, max_tokens=500, temperature=0.1)

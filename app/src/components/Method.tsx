@@ -73,10 +73,36 @@ const EN: typeof RU = {
   tg: 'Contact us on Telegram',
 };
 
+const ID: typeof RU = {
+  link: 'Metodologi & sumber',
+  title: 'Dasar kuesioner dan survei kami',
+  intro: 'Ringkasan singkat tentang riset yang menjadi dasar kuesioner kandidat dan Denyut tim.',
+  blocks: [
+    {
+      title: 'Kuesioner kandidat',
+      text: 'Kuesioner menggabungkan pertanyaan keahlian, situasi kerja, dan skala singkat sifat kerja. Meta-analisis menunjukkan bahwa penilaian terstruktur dan tugas situasional memprediksi keberhasilan kerja jauh lebih baik daripada membaca CV. Sifat diukur dengan skala terbuka Mini-IPIP (International Personality Item Pool berada di domain publik).',
+      refs: EN.blocks[0].refs,
+    },
+    {
+      title: 'Denyut tim',
+      text: 'Dimensi survei — beban kerja, kejelasan peran, dukungan atasan dan rekan, kendali, perubahan, keamanan psikologis, kesejahteraan — berasal dari model risiko psikososial di tempat kerja yang sudah mapan. Hasil hanya ditampilkan untuk kelompok di atas ambang tertentu agar jawaban tetap jujur dan anonim.',
+      refs: EN.blocks[1].refs,
+    },
+    {
+      title: 'Adaptasi',
+      text: 'Survei pada hari ke-7, 30, 90, dan 180 mengukur hal yang menurut riset paling berkaitan dengan keberhasilan adaptasi karyawan baru: kejelasan peran, efikasi diri, dan penerimaan sosial.',
+      refs: EN.blocks[2].refs,
+    },
+  ],
+  note: 'Butir Denyut tim adalah rumusan kami berdasarkan model-model ini; bukan alat klinis atau psikodiagnostik. Ambang sinyal adalah pengaturan produk, dan keputusan tentang orang selalu dibuat oleh manusia.',
+  docs: 'Kebijakan data pribadi',
+  tg: 'Hubungi kami di Telegram',
+};
+
 export function MethodLink() {
   const { lang } = useI18n();
   const [open, setOpen] = useState(false);
-  const c = lang === 'en' ? EN : RU;
+  const c = lang === 'en' ? EN : lang === 'id' ? ID : RU;
   return (
     <>
       <div className="method-foot">

@@ -35,6 +35,20 @@ const TXT = {
     later: 'Look around',
     help: 'Questions? Message us on Telegram',
   },
+  id: {
+    title: 'Selamat datang di Light CV',
+    who: 'Light CV adalah platform rekrutmen dan analitik SDM. Kami membantu memilih kandidat yang kuat, melihat kondisi tim, dan mempertahankan karyawan baru di bulan-bulan pertama.',
+    parts: [
+      { t: 'Rekrutmen', d: 'Kandidat mengisi satu kuesioner melalui tautan. Anda mendapat peringkat, analisis setiap kandidat, dan pertanyaan wawancara.' },
+      { t: 'Denyut tim', d: 'Survei rahasia singkat setiap 14 hari: beban kerja, dukungan, suasana, dan sinyal jika ada yang menurun.' },
+      { t: 'Adaptasi', d: 'Survei karyawan baru pada hari ke-7, 30, 90, dan 180 menunjukkan bagaimana mereka menyesuaikan diri.' },
+    ],
+    steps: 'Mulai dari mana',
+    list: ['Buat kampanye dan kirim tautan ke kandidat', 'Aktifkan Denyut tim dan unggah karyawan dari Excel', 'Tinjau hasilnya — keputusan tentang orang selalu di tangan Anda'],
+    start: 'Buat kampanye',
+    later: 'Lihat-lihat dulu',
+    help: 'Ada pertanyaan? Hubungi kami di Telegram',
+  },
 };
 
 const ICONS = [ClipboardList, HeartPulse, Sprout];
@@ -60,7 +74,7 @@ export function Welcome() {
     }
     setOpen(false);
   };
-  const c = TXT[lang === 'en' ? 'en' : 'ru'];
+  const c = TXT[lang];
   return (
     <Modal
       open={open}

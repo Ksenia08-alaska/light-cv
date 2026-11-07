@@ -20,6 +20,7 @@ log = logging.getLogger(__name__)
 FOOTER = {
     "ru": "Это автоматическое письмо платформы Light CV. Отвечать на него не нужно.",
     "en": "This is an automatic email from Light CV. No need to reply.",
+    "id": "Ini adalah email otomatis dari Light CV. Tidak perlu dibalas.",
 }
 
 
@@ -40,7 +41,7 @@ def _recipients(to) -> list[str]:
 def render(title: str, lines: list[str], button: tuple[str, str] | None = None, lang: str = "ru", note: str = "",
            footer: str | None = None, code: str | None = None) -> tuple[str, str]:
     """Возвращает (текст, html)."""
-    lang = "en" if lang == "en" else "ru"
+    lang = lang if lang in FOOTER else "ru"
     foot = footer or FOOTER[lang]
     text = [title, ""] + lines
     if button:

@@ -54,31 +54,74 @@ DAYS = sorted(STAGES)
 WINDOW_DAYS = 14  # сколько дней после даты этапа опрос ещё можно пройти
 REMIND_AFTER = 3
 CONTACT = {
-    "none": {"ru": "Нет, всё в порядке", "en": "No, I'm fine"},
-    "manager": {"ru": "Да, с руководителем", "en": "Yes, with my manager"},
-    "hr": {"ru": "Да, с HR", "en": "Yes, with HR"},
-    "trusted": {"ru": "Да, с доверенным лицом", "en": "Yes, with a trusted person"},
+    "none": {"ru": "Нет, всё в порядке", "en": "No, I'm fine", "id": "Tidak, semuanya baik"},
+    "manager": {"ru": "Да, с руководителем", "en": "Yes, with my manager", "id": "Ya, dengan atasan saya"},
+    "hr": {"ru": "Да, с HR", "en": "Yes, with HR", "id": "Ya, dengan HR"},
+    "trusted": {"ru": "Да, с доверенным лицом", "en": "Yes, with a trusted person", "id": "Ya, dengan orang tepercaya"},
 }
-SKIP = {"skip": {"ru": "Предпочитаю не отвечать", "en": "Prefer not to answer"}, "na": {"ru": "Не применимо", "en": "Not applicable"}}
+SKIP = {"skip": {"ru": "Предпочитаю не отвечать", "en": "Prefer not to answer", "id": "Memilih tidak menjawab"},
+        "na": {"ru": "Не применимо", "en": "Not applicable", "id": "Tidak berlaku"}}
+
+# индонезийский: этап → (заголовок, открытый вопрос); пункты — по коду
+STAGES_ID = {
+    7: ("Minggu pertama", "Apakah ada yang menghambat Anda untuk mulai bekerja? (opsional)"),
+    30: ("Bulan pertama", "Satu perubahan apa yang paling membantu Anda saat ini?"),
+    90: ("Tiga bulan", "Apa yang sebaiknya dipertahankan atau diubah oleh perusahaan?"),
+    180: ("Enam bulan", "Bantuan atau perubahan apa yang Anda harapkan?"),
+}
+ITEM_ID = {
+    "O07_01": "Saya memahami tanggung jawab utama dalam peran saya",
+    "O07_02": "Saya tahu prioritas saya untuk dua minggu ke depan",
+    "O07_03": "Saya memiliki akses dan alat yang saya butuhkan",
+    "O07_04": "Saya tahu kepada siapa harus bertanya tentang pekerjaan",
+    "O07_05": "Atasan telah membahas ekspektasi dengan saya",
+    "O07_06": "Rekan kerja membantu saya mulai terlibat dalam pekerjaan",
+    "O30_01": "Pekerjaan sebenarnya sesuai dengan deskripsi peran saat rekrutmen",
+    "O30_02": "Beban kerja saya saat ini dapat diselesaikan",
+    "O30_03": "Saya mendapatkan umpan balik yang cukup",
+    "O30_04": "Saya merasa menjadi bagian dari tim",
+    "O30_05": "Saya memahami kriteria penilaian pekerjaan saya",
+    "O30_06": "Pengetahuan dan pelatihan saya cukup untuk tugas saat ini",
+    "O30_07": "Saya dapat menyampaikan kesulitan secara terbuka",
+    "O90_01": "Peran ini sesuai dengan kekuatan saya",
+    "O90_02": "Saya dapat mengambil keputusan sendiri dalam lingkup peran saya",
+    "O90_03": "Saya mendapatkan pengakuan dan umpan balik yang berguna",
+    "O90_04": "Saya percaya pada rekan kerja yang bekerja dengan saya",
+    "O90_05": "Beban kerja saya tetap seimbang",
+    "O90_06": "Saya melihat peluang untuk berkembang secara profesional",
+    "O90_07": "Saya puas dengan keputusan saya bergabung dengan perusahaan",
+    "O90_08": "Saya berencana tetap bekerja di sini selama enam bulan ke depan",
+    "O180_01": "Tugas saya sesuai dengan kekuatan dan harapan saya",
+    "O180_02": "Saya merasa menjadi bagian dari tim dan dapat menyampaikan pendapat",
+    "O180_03": "Saya mendapatkan umpan balik yang berguna, dan keputusan dijelaskan kepada saya",
+    "O180_04": "Selama ini saya telah menguasai keterampilan baru dan melihat langkah berikutnya",
+    "O180_05": "Beban kerja, sumber daya, dan jadwal sesuai bagi saya",
+    "O180_06": "Saya puas dengan pekerjaan saya dan berencana tetap bekerja di sini",
+}
 
 
 def L(lang):
-    return "en" if lang == "en" else "ru"
+    return lang if lang in ("en", "id") else "ru"
+
+
+def _txt(code, ru, en, lg):
+    return ITEM_ID.get(code, en) if lg == "id" else en if lg == "en" else ru
 
 
 def form(day: int, lang: str) -> dict:
     title_ru, title_en, items, open_ru, open_en = STAGES[day]
     lg = L(lang)
+    title_id, open_id = STAGES_ID[day]
     return {
-        "day": day, "title": title_en if lg == "en" else title_ru,
-        "items": [{"code": c, "text": en if lg == "en" else ru, "skip": sk, "skip_label": SKIP[sk][lg] if sk else None} for c, ru, en, sk in items],
-        "open": open_en if lg == "en" else open_ru,
+        "day": day, "title": {"en": title_en, "id": title_id}.get(lg, title_ru),
+        "items": [{"code": c, "text": _txt(c, ru, en, lg), "skip": sk, "skip_label": SKIP[sk][lg] if sk else None} for c, ru, en, sk in items],
+        "open": {"en": open_en, "id": open_id}.get(lg, open_ru),
         "contact": [{"value": k, "label": v[lg]} for k, v in CONTACT.items()],
     }
 
 
 def item_texts(day: int, lang: str = "ru") -> dict:
-    return {c: (en if L(lang) == "en" else ru) for c, ru, en, _ in STAGES[day][2]}
+    return {c: _txt(c, ru, en, L(lang)) for c, ru, en, _ in STAGES[day][2]}
 
 
 def score(day: int, answers: dict) -> tuple[float | None, list[str]]:
@@ -155,19 +198,39 @@ THEMES = {
 CODE_THEME = {c: k for k, (codes, *_ ) in THEMES.items() for c in codes}
 
 LEVELS = {
-    "settled": ("Влился", "Settled in"),
-    "progress": ("В процессе", "Settling in"),
-    "risk": ("Есть риск ухода", "Risk of leaving"),
-    "none": ("Пока нет ответов", "No answers yet"),
+    "settled": ("Влился", "Settled in", "Sudah beradaptasi"),
+    "progress": ("В процессе", "Settling in", "Sedang beradaptasi"),
+    "risk": ("Есть риск ухода", "Risk of leaving", "Berisiko keluar"),
+    "none": ("Пока нет ответов", "No answers yet", "Belum ada jawaban"),
+}
+# индонезийский: тема → (проблема, действие)
+THEMES_ID = {
+    "role": ("Kejelasan peran dan ekspektasi", "Pertemuan dengan atasan: 3–5 tugas utama dan kriteria “dikerjakan dengan baik” untuk bulan depan"),
+    "tools": ("Akses dan alat", "Periksa dan berikan akses yang kurang dalam 1–2 hari"),
+    "contact": ("Kepada siapa bertanya", "Tunjuk pendamping dan bagikan daftar kontak untuk pertanyaan umum"),
+    "manager": ("Umpan balik dari atasan", "Pertemuan empat mata setiap minggu di bulan pertama, lalu setiap 2 minggu"),
+    "team": ("Penerimaan oleh tim", "Libatkan dalam tugas bersama rekan kerja, perkenalkan kepada tim secara langsung"),
+    "workload": ("Beban kerja", "Tinjau volume tugas dan tenggat, kurangi yang tidak perlu selama masa adaptasi"),
+    "training": ("Pengetahuan dan pelatihan", "Berikan pelatihan atau mentor untuk tugas yang pengetahuannya kurang"),
+    "fit": ("Peran dan pengembangan", "Diskusikan tugas yang sesuai dengan kekuatan dan rencana pengembangan enam bulan"),
+    "stay": ("Keinginan untuk bertahan", "Percakapan HR dengan karyawan dalam minggu ini: apa yang membuatnya bertahan, apa yang menghambat"),
 }
 
 
 def integration(checks: list, lang: str = "ru") -> dict:
     """checks — пройденные AdaptationCheck сотрудника. Итог по последнему этапу + динамика."""
-    en = L(lang) == "en"
+    lg = L(lang)
+    li = {"en": 1, "id": 2}.get(lg, 0)
+
+    def issue(t):
+        return THEMES_ID[t][0] if lg == "id" else THEMES[t][2 if lg == "en" else 1]
+
+    def action(t):
+        return THEMES_ID[t][1] if lg == "id" else THEMES[t][4 if lg == "en" else 3]
+
     done = sorted([c for c in checks if c.completed_at and c.score is not None], key=lambda c: c.day)
     if not done:
-        return {"level": "none", "label": LEVELS["none"][en], "issues": [], "actions": []}
+        return {"level": "none", "label": LEVELS["none"][li], "issues": [], "actions": []}
     last = done[-1]
     prev = done[-2] if len(done) > 1 else None
     trend = round(last.score - prev.score, 1) if prev else None
@@ -183,7 +246,7 @@ def integration(checks: list, lang: str = "ru") -> dict:
     else:
         level = "progress"
     return {
-        "level": level, "label": LEVELS[level][en], "day": last.day, "score": last.score, "trend": trend,
-        "issues": [THEMES[t][2 if en else 1] for t in themes],
-        "actions": [THEMES[t][4 if en else 3] for t in themes][:3],
+        "level": level, "label": LEVELS[level][li], "day": last.day, "score": last.score, "trend": trend,
+        "issues": [issue(t) for t in themes],
+        "actions": [action(t) for t in themes][:3],
     }

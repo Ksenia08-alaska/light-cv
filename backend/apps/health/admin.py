@@ -55,7 +55,7 @@ class PreviewForm(forms.Form):
                                           help_text="Если пусто — от Light CV. С компанией в опрос попадут её свои вопросы.")
     block = forms.ChoiceField(label="Сменный блок", choices=[("A", "Задачи и нагрузка"), ("B", "Команда"), ("C", "Развитие"),
                                                              ("D", "Руководство и изменения")])
-    language = forms.ChoiceField(label="Язык", choices=[("ru", "Русский"), ("en", "English")])
+    language = forms.ChoiceField(label="Язык", choices=[("ru", "Русский"), ("en", "English"), ("id", "Bahasa Indonesia")])
 
 
 @admin.register(PulsePreview)

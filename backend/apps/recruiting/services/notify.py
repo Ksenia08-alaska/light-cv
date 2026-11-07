@@ -25,6 +25,16 @@ ROLES_FOR_NEWS = ("owner", "admin", "recruiter")
 log = logging.getLogger(__name__)
 
 
+def lang_of(obj_or_code) -> str:
+    """Язык письма: ru | en | id (у пользователя, кандидата или строкой)."""
+    code = obj_or_code if isinstance(obj_or_code, str) else getattr(obj_or_code, "language", "ru")
+    return code if code in ("ru", "en", "id") else "ru"
+
+
+def tr(lang: str, ru: str, en: str, id_: str) -> str:
+    return {"en": en, "id": id_}.get(lang, ru)
+
+
 def _app_link(path: str) -> str:
     return f"{settings.APP_URL.rstrip('/')}{path}"
 
@@ -64,83 +74,104 @@ def _platform(subject: str, **kw):
 # ---------------- компания ----------------
 
 def verify_email(user, link: str):
-    ru = user.language != "en"
+    L = lang_of(user)
     send_later(
-        "Подтвердите почту — Light CV" if ru else "Confirm your email — Light CV",
+        tr(L, "Подтвердите почту — Light CV", "Confirm your email — Light CV", "Konfirmasi email Anda — Light CV"),
         [user.email],
-        lang="ru" if ru else "en",
-        title="Подтвердите почту" if ru else "Confirm your email",
-        lines=["Нажмите кнопку, чтобы подтвердить, что это ваш адрес. Без подтверждения нельзя опубликовать анкету и пригласить коллег." if ru
-               else "Click the button to confirm this is your address. You need it to publish questionnaires and invite colleagues."],
-        button=("Подтвердить почту" if ru else "Confirm email", link),
-        note=f"Ссылка действует {settings.EMAIL_VERIFY_DAYS} дней. Если вы не регистрировались в Light CV, просто удалите письмо." if ru
-        else f"The link is valid for {settings.EMAIL_VERIFY_DAYS} days. If you didn't sign up, ignore this email.",
+        lang=L,
+        title=tr(L, "Подтвердите почту", "Confirm your email", "Konfirmasi email Anda"),
+        lines=[tr(L, "Нажмите кнопку, чтобы подтвердить, что это ваш адрес. Без подтверждения нельзя опубликовать анкету и пригласить коллег.",
+                  "Click the button to confirm this is your address. You need it to publish questionnaires and invite colleagues.",
+                  "Klik tombol untuk mengonfirmasi bahwa ini alamat Anda. Konfirmasi diperlukan untuk menerbitkan kuesioner dan mengundang rekan kerja.")],
+        button=(tr(L, "Подтвердить почту", "Confirm email", "Konfirmasi email"), link),
+        note=tr(L, f"Ссылка действует {settings.EMAIL_VERIFY_DAYS} дней. Если вы не регистрировались в Light CV, просто удалите письмо.",
+                f"The link is valid for {settings.EMAIL_VERIFY_DAYS} days. If you didn't sign up, ignore this email.",
+                f"Tautan berlaku {settings.EMAIL_VERIFY_DAYS} hari. Jika Anda tidak mendaftar di Light CV, abaikan email ini."),
     )
 
 
 def auth_code(user, purpose: str, code: str, link: str, device: str = "", ip: str | None = None):
     """Код подтверждения: регистрация, вход с нового устройства, восстановление пароля."""
-    ru = user.language != "en"
+    L = lang_of(user)
     when = timezone.localtime().strftime("%d.%m.%Y %H:%M")
     where = " · ".join(x for x in (device, ip or "") if x)
     T = {
-        "signup": ("Код подтверждения регистрации", "Подтвердите регистрацию", "Подтвердить регистрацию",
-                   "Confirm your sign-up", "Confirm your sign-up", "Confirm sign-up"),
-        "login": ("Код для входа в Light CV", "Вход с нового устройства", "Да, это я — подтвердить вход",
-                  "Your Light CV sign-in code", "Sign-in from a new device", "Yes, it’s me — confirm sign-in"),
-        "reset": ("Код для восстановления пароля", "Восстановление пароля", "Подтвердить и задать новый пароль",
-                  "Password reset code", "Password reset", "Confirm and set a new password"),
+        "signup": (("Код подтверждения регистрации", "Подтвердите регистрацию", "Подтвердить регистрацию"),
+                   ("Confirm your sign-up", "Confirm your sign-up", "Confirm sign-up"),
+                   ("Kode konfirmasi pendaftaran", "Konfirmasi pendaftaran Anda", "Konfirmasi pendaftaran")),
+        "login": (("Код для входа в Light CV", "Вход с нового устройства", "Да, это я — подтвердить вход"),
+                  ("Your Light CV sign-in code", "Sign-in from a new device", "Yes, it’s me — confirm sign-in"),
+                  ("Kode masuk Light CV Anda", "Masuk dari perangkat baru", "Ya, ini saya — konfirmasi masuk")),
+        "reset": (("Код для восстановления пароля", "Восстановление пароля", "Подтвердить и задать новый пароль"),
+                  ("Password reset code", "Password reset", "Confirm and set a new password"),
+                  ("Kode pemulihan kata sandi", "Pemulihan kata sandi", "Konfirmasi dan buat kata sandi baru")),
     }[purpose]
-    subject, title, btn = (T[0], T[1], T[2]) if ru else (T[3], T[4], T[5])
-    if ru:
+    subject, title, btn = T[{"en": 1, "id": 2}.get(L, 0)]
+    if L == "ru":
         lines = [f"Ваш код: {code}",
                  "Введите его на странице, где вы начали. Код действует 15 минут.",
                  "Или нажмите кнопку ниже — можно на любом устройстве, например на телефоне: страница на компьютере обновится сама.",
                  f"Запрос: {where}, {when}." if where else ""]
         note = ("Если это были не вы — ничего не нажимайте и смените пароль: «Забыли пароль?» на странице входа. "
                 "Никому не сообщайте этот код, даже сотрудникам Light CV.")
+    elif L == "id":
+        lines = [f"Kode Anda: {code}",
+                 "Masukkan kode ini di halaman tempat Anda memulai. Kode berlaku 15 menit.",
+                 "Atau tekan tombol di bawah — bisa di perangkat apa pun, misalnya ponsel: halaman di komputer akan diperbarui sendiri.",
+                 f"Permintaan: {where}, {when}." if where else ""]
+        note = ("Jika ini bukan Anda, jangan tekan apa pun dan ganti kata sandi Anda. "
+                "Jangan berikan kode ini kepada siapa pun, termasuk staf Light CV.")
     else:
         lines = [f"Your code: {code}",
                  "Enter it on the page where you started. The code is valid for 15 minutes.",
                  "Or press the button below — on any device, e.g. your phone: the page on your computer updates by itself.",
                  f"Request: {where}, {when}." if where else ""]
         note = "If this wasn’t you, don’t press anything and change your password. Never share this code with anyone."
-    send_later(f"{subject}: {code}", [user.email], lang="ru" if ru else "en", title=title, lines=lines, button=(btn, link), note=note, code=code)
+    send_later(f"{subject}: {code}", [user.email], lang=L, title=title, lines=lines, button=(btn, link), note=note, code=code)
 
 
 def password_changed(user, device: str = "", ip: str | None = None):
-    ru = user.language != "en"
+    L = lang_of(user)
     where = " · ".join(x for x in (device, ip or "") if x)
+    w = f" ({where})" if where else ""
     send_later(
-        "Пароль изменён — Light CV" if ru else "Password changed — Light CV",
-        [user.email], lang="ru" if ru else "en",
-        title="Пароль изменён" if ru else "Your password was changed",
-        lines=([f"Пароль от вашей учётной записи изменён{f' ({where})' if where else ''}. На остальных устройствах выполнен выход.",
-                "Если это были не вы — сразу восстановите пароль по ссылке «Забыли пароль?» и напишите нам."] if ru else
-               [f"Your account password was changed{f' ({where})' if where else ''}. You’ve been signed out on other devices.",
-                "If this wasn’t you, reset your password right away and contact us."]),
-        button=("Войти" if ru else "Sign in", _app_link("/login")),
+        tr(L, "Пароль изменён — Light CV", "Password changed — Light CV", "Kata sandi diubah — Light CV"),
+        [user.email], lang=L,
+        title=tr(L, "Пароль изменён", "Your password was changed", "Kata sandi Anda telah diubah"),
+        lines={"ru": [f"Пароль от вашей учётной записи изменён{w}. На остальных устройствах выполнен выход.",
+                      "Если это были не вы — сразу восстановите пароль по ссылке «Забыли пароль?» и напишите нам."],
+               "en": [f"Your account password was changed{w}. You’ve been signed out on other devices.",
+                      "If this wasn’t you, reset your password right away and contact us."],
+               "id": [f"Kata sandi akun Anda telah diubah{w}. Anda telah keluar dari perangkat lain.",
+                      "Jika ini bukan Anda, segera pulihkan kata sandi melalui “Lupa kata sandi?” dan hubungi kami."]}[L],
+        button=(tr(L, "Войти", "Sign in", "Masuk"), _app_link("/login")),
     )
 
 
 def welcome(user, org, verify_link: str | None = None):
-    ru = user.language != "en"
+    L = lang_of(user)
+    name = user.full_name or user.email
+    n = settings.FREE_APPLICATIONS
     send_later(
-        "Добро пожаловать в Light CV" if ru else "Welcome to Light CV",
+        tr(L, "Добро пожаловать в Light CV", "Welcome to Light CV", "Selamat datang di Light CV"),
         [user.email],
-        lang="ru" if ru else "en",
-        title=f"Здравствуйте, {user.full_name or user.email}!" if ru else f"Hello, {user.full_name or user.email}!",
+        lang=L,
+        title=tr(L, f"Здравствуйте, {name}!", f"Hello, {name}!", f"Halo, {name}!"),
         lines=[
-            f"Компания «{org.name}» зарегистрирована. У вас {settings.FREE_APPLICATIONS} бесплатные анкеты кандидатов — без ограничения по времени." if ru
-            else f"“{org.name}” is registered. You have {settings.FREE_APPLICATIONS} free candidate questionnaires, with no time limit.",
-            "С чего начать:\n1. Создайте кампанию и опишите вакансию.\n2. Проверьте вопросы анкеты и подтвердите критерии роли.\n"
-            "3. Опубликуйте анкету и отправьте ссылку кандидатам." if ru else
-            "How to start:\n1. Create a campaign and describe the vacancy.\n2. Review the questions and confirm the role criteria.\n"
-            "3. Publish and send the link to candidates.",
+            tr(L, f"Компания «{org.name}» зарегистрирована. У вас {n} бесплатные анкеты кандидатов — без ограничения по времени.",
+               f"“{org.name}” is registered. You have {n} free candidate questionnaires, with no time limit.",
+               f"Perusahaan “{org.name}” telah terdaftar. Anda memiliki {n} kuesioner kandidat gratis, tanpa batas waktu."),
+            tr(L, "С чего начать:\n1. Создайте кампанию и опишите вакансию.\n2. Проверьте вопросы анкеты и подтвердите критерии роли.\n"
+               "3. Опубликуйте анкету и отправьте ссылку кандидатам.",
+               "How to start:\n1. Create a campaign and describe the vacancy.\n2. Review the questions and confirm the role criteria.\n"
+               "3. Publish and send the link to candidates.",
+               "Cara memulai:\n1. Buat kampanye dan jelaskan lowongannya.\n2. Periksa pertanyaan kuesioner dan konfirmasi kriteria peran.\n"
+               "3. Terbitkan kuesioner dan kirim tautannya kepada kandidat."),
         ],
-        button=("Подтвердить почту и начать" if ru else "Confirm email and start", verify_link) if verify_link
-        else ("Открыть кабинет" if ru else "Open dashboard", _app_link("/app")),
-        note=("Кнопка подтверждает вашу почту. Ссылка действует 7 дней." if ru else "The button confirms your email. Valid for 7 days.") if verify_link else "",
+        button=(tr(L, "Подтвердить почту и начать", "Confirm email and start", "Konfirmasi email dan mulai"), verify_link) if verify_link
+        else (tr(L, "Открыть кабинет", "Open dashboard", "Buka dasbor"), _app_link("/app")),
+        note=tr(L, "Кнопка подтверждает вашу почту. Ссылка действует 7 дней.", "The button confirms your email. Valid for 7 days.",
+                "Tombol ini mengonfirmasi email Anda. Berlaku 7 hari.") if verify_link else "",
     )
 
 
@@ -183,18 +214,20 @@ def campaign_closed(campaign, link: str, expires_at, emails: list[str]):
     )
 
 
-def company_sender(org, user=None) -> dict:
+def company_sender(org, user=None, lang: str = "ru") -> dict:
     """Письма кандидату — от имени компании; ответ кандидата уходит на почту компании."""
     reply = org.reply_to_email or (user.email if user else "") or next(iter(team_emails(org, ("owner",))), "")
     return {
-        "from_name": f"{org.name} (через Light CV)",
+        "from_name": tr(lang, f"{org.name} (через Light CV)", f"{org.name} (via Light CV)", f"{org.name} (melalui Light CV)"),
         "reply_to": reply or None,
     }
 
 
-def _candidate_footer(org, ru=True) -> str:
-    return (f"Письмо отправлено компанией «{org.name}» через платформу Light CV. Чтобы написать компании, просто ответьте на это письмо."
-            if ru else f"Sent by “{org.name}” via Light CV. To write to the company, simply reply to this email.")
+def _candidate_footer(org, lang="ru") -> str:
+    lang = {True: "ru", False: "en"}.get(lang, lang) if isinstance(lang, bool) else lang
+    return tr(lang, f"Письмо отправлено компанией «{org.name}» через платформу Light CV. Чтобы написать компании, просто ответьте на это письмо.",
+              f"Sent by “{org.name}” via Light CV. To write to the company, simply reply to this email.",
+              f"Dikirim oleh “{org.name}” melalui Light CV. Untuk menghubungi perusahaan, cukup balas email ini.")
 
 
 def data_request(req, app):
@@ -209,16 +242,17 @@ def data_request(req, app):
     )
     cand = app.candidate
     if cand.email:
-        ru = cand.language != "en"
+        L = lang_of(cand)
         send_later(
-            "Ваш запрос получен" if ru else "We received your request",
+            tr(L, "Ваш запрос получен", "We received your request", "Permintaan Anda telah diterima"),
             [cand.email],
-            lang="ru" if ru else "en",
-            title="Ваш запрос получен" if ru else "We received your request",
-            lines=[f"Компания «{org.name}» получила ваш запрос: {req.get_kind_display().lower()}. Ответ придёт на этот адрес или по телефону." if ru
-                   else f"“{org.name}” has received your request. You will get an answer by email or phone."],
-            footer=_candidate_footer(org, ru),
-            **company_sender(org),
+            lang=L,
+            title=tr(L, "Ваш запрос получен", "We received your request", "Permintaan Anda telah diterima"),
+            lines=[tr(L, f"Компания «{org.name}» получила ваш запрос: {req.get_kind_display().lower()}. Ответ придёт на этот адрес или по телефону.",
+                      f"“{org.name}” has received your request. You will get an answer by email or phone.",
+                      f"“{org.name}” telah menerima permintaan Anda. Jawaban akan dikirim ke email ini atau melalui telepon.")],
+            footer=_candidate_footer(org, L),
+            **company_sender(org, lang=L),
         )
 
 
@@ -337,19 +371,22 @@ def credit_request(org, user, text: str, *, method: str = "", contact: str = "",
         footer="Заявка из кабинета Light CV. «Ответить» — письмо уйдёт клиенту.",
     )
     # клиенту — подтверждение, что заявка дошла и как с ним свяжутся
-    ru = getattr(user, "language", "ru") != "en"
+    L = lang_of(user)
     send_later(
-        "Заявка получена — Light CV" if ru else "Request received — Light CV",
+        tr(L, "Заявка получена — Light CV", "Request received — Light CV", "Permintaan diterima — Light CV"),
         [user.email],
-        lang="ru" if ru else "en",
-        title="Заявка получена" if ru else "Request received",
-        lines=([f"Вы запросили: {text}.", f"Мы свяжемся с вами для оплаты в течение рабочего дня — {how}." if how else
-                "Мы свяжемся с вами для оплаты в течение рабочего дня.",
-                "После оплаты тариф или кредиты подключатся сразу, мы пришлём письмо."] if ru else
-               [f"You requested: {text}.", f"We’ll contact you about payment within one business day — {how}." if how else
-                "We’ll contact you about payment within one business day.",
-                "Once paid, the plan or credits are activated right away and we’ll email you."]),
-        button=("Подписка и кредиты" if ru else "Plan & credits", _app_link("/app/billing")),
+        lang=L,
+        title=tr(L, "Заявка получена", "Request received", "Permintaan diterima"),
+        lines={"ru": [f"Вы запросили: {text}.", f"Мы свяжемся с вами для оплаты в течение рабочего дня — {how}." if how else
+                      "Мы свяжемся с вами для оплаты в течение рабочего дня.",
+                      "После оплаты тариф или кредиты подключатся сразу, мы пришлём письмо."],
+               "en": [f"You requested: {text}.", f"We’ll contact you about payment within one business day — {how}." if how else
+                      "We’ll contact you about payment within one business day.",
+                      "Once paid, the plan or credits are activated right away and we’ll email you."],
+               "id": [f"Anda meminta: {text}.", f"Kami akan menghubungi Anda terkait pembayaran dalam satu hari kerja — {how}." if how else
+                      "Kami akan menghubungi Anda terkait pembayaran dalam satu hari kerja.",
+                      "Setelah pembayaran, paket atau kredit langsung aktif dan kami akan mengirim email."]}[L],
+        button=(tr(L, "Подписка и кредиты", "Plan & credits", "Paket & kredit"), _app_link("/app/billing")),
     )
 
 
@@ -402,24 +439,28 @@ def candidate_submitted(app):
     cand = app.candidate
     if not cand.email:
         return
-    ru = cand.language != "en"
+    L = lang_of(cand)
     org_obj = app.campaign.organization
     org = org_obj.name
     wait = (app.campaign.response_time or "").strip()
+    first = cand.full_name.split(" ")[0]
+    tail = f" — {wait}." if wait else "."
     send_later(
-        f"Анкета отправлена — {org}" if ru else f"Your answers were sent — {org}",
+        tr(L, f"Анкета отправлена — {org}", f"Your answers were sent — {org}", f"Jawaban Anda telah terkirim — {org}"),
         [cand.email],
-        lang="ru" if ru else "en",
-        title=f"Спасибо, {cand.full_name.split(' ')[0]}! Ваша анкета отправлена" if ru else f"Thank you, {cand.full_name.split(' ')[0]}! Your answers were sent",
+        lang=L,
+        title=tr(L, f"Спасибо, {first}! Ваша анкета отправлена", f"Thank you, {first}! Your answers were sent",
+                 f"Terima kasih, {first}! Jawaban Anda telah terkirim"),
         lines=[
-            f"Компания «{org}» получила ваши ответы на вакансию «{app.campaign.title}». Ожидайте обратной связи"
-            + (f" — {wait}." if wait else ".") if ru
-            else f"“{org}” has received your answers for “{app.campaign.title}”. Please wait for feedback" + (f" — {wait}." if wait else "."),
-            "Решение принимает человек. Вы можете запросить пересмотр, исправление или удаление данных — эти кнопки были на экране после отправки анкеты." if ru
-            else "A person makes the decision. You can request a review, correction or deletion of your data from the screen shown after submitting.",
+            tr(L, f"Компания «{org}» получила ваши ответы на вакансию «{app.campaign.title}». Ожидайте обратной связи" + tail,
+               f"“{org}” has received your answers for “{app.campaign.title}”. Please wait for feedback" + tail,
+               f"“{org}” telah menerima jawaban Anda untuk lowongan “{app.campaign.title}”. Mohon tunggu tanggapan" + tail),
+            tr(L, "Решение принимает человек. Вы можете запросить пересмотр, исправление или удаление данных — эти кнопки были на экране после отправки анкеты.",
+               "A person makes the decision. You can request a review, correction or deletion of your data from the screen shown after submitting.",
+               "Keputusan dibuat oleh manusia. Anda dapat meminta peninjauan, koreksi, atau penghapusan data melalui layar yang muncul setelah mengirim kuesioner."),
         ],
-        footer=_candidate_footer(org_obj, ru),
-        **company_sender(org_obj),
+        footer=_candidate_footer(org_obj, L),
+        **company_sender(org_obj, lang=L),
     )
 
 
@@ -431,6 +472,22 @@ DECISION_DEFAULTS = {
     "advance": ("Вы прошли в следующий этап", "Вы прошли в следующий этап отбора. Мы свяжемся с вами в ближайшее время."),
     "reject": ("Ответ по вашей анкете", "Спасибо за время и интерес к нашей компании. К сожалению, сейчас мы не готовы продолжить с вами. Мы сохраним ваши контакты, если вы дали на это согласие."),
 }
+DECISION_DEFAULTS_EN = {
+    "interview": ("Interview invitation", "We liked your answers and would like to invite you to an interview. We will contact you to arrange a time."),
+    "offer": ("Job offer", "We are pleased to let you know that we are ready to make you a job offer. We will contact you to discuss the details."),
+    "hire": ("Welcome to the team", "We are pleased to let you know that you have been accepted to the team. We will contact you about the next steps."),
+    "shortlist": ("You have moved to the next stage", "You have moved to the next stage of the selection. We will contact you shortly."),
+    "advance": ("You have moved to the next stage", "You have moved to the next stage of the selection. We will contact you shortly."),
+    "reject": ("About your application", "Thank you for your time and interest in our company. Unfortunately, we are not able to move forward with you at this time. We will keep your contact details if you have agreed to this."),
+}
+DECISION_DEFAULTS_ID = {
+    "interview": ("Undangan wawancara", "Kami menyukai jawaban Anda dan ingin mengundang Anda untuk wawancara. Kami akan menghubungi Anda untuk mengatur waktunya."),
+    "offer": ("Tawaran kerja", "Dengan senang hati kami sampaikan bahwa kami siap memberikan tawaran kerja kepada Anda. Kami akan menghubungi Anda untuk membahas detailnya."),
+    "hire": ("Selamat bergabung dengan tim", "Dengan senang hati kami sampaikan bahwa Anda diterima di tim kami. Kami akan menghubungi Anda mengenai langkah selanjutnya."),
+    "shortlist": ("Anda lolos ke tahap berikutnya", "Anda lolos ke tahap seleksi berikutnya. Kami akan segera menghubungi Anda."),
+    "advance": ("Anda lolos ke tahap berikutnya", "Anda lolos ke tahap seleksi berikutnya. Kami akan segera menghubungi Anda."),
+    "reject": ("Tanggapan atas lamaran Anda", "Terima kasih atas waktu dan minat Anda pada perusahaan kami. Sayangnya, saat ini kami belum dapat melanjutkan proses dengan Anda. Kami akan menyimpan kontak Anda jika Anda telah menyetujuinya."),
+}
 
 
 def candidate_decision(app, decision: str, message: str = "", user=None) -> bool:
@@ -439,15 +496,19 @@ def candidate_decision(app, decision: str, message: str = "", user=None) -> bool
         return False
     org_obj = app.campaign.organization
     org = org_obj.name
-    subject, default = DECISION_DEFAULTS[decision]
-    sign = f"С уважением,\n{user.full_name + ', ' if user and user.full_name else ''}{org}"
+    L = lang_of(cand)
+    subject, default = {"en": DECISION_DEFAULTS_EN, "id": DECISION_DEFAULTS_ID}.get(L, DECISION_DEFAULTS)[decision]
+    who = f"{user.full_name + ', ' if user and user.full_name else ''}{org}"
+    first = cand.full_name.split(" ")[0]
+    sign = tr(L, f"С уважением,\n{who}", f"Kind regards,\n{who}", f"Hormat kami,\n{who}")
     send_later(
         f"{subject} — {org}",
         [cand.email],
+        lang=L,
         title=subject,
-        lines=[f"Здравствуйте, {cand.full_name.split(' ')[0]}!", (message or default).strip(), sign],
-        footer=_candidate_footer(org_obj),
-        **company_sender(org_obj, user),
+        lines=[tr(L, f"Здравствуйте, {first}!", f"Hello, {first}!", f"Halo, {first}!"), (message or default).strip(), sign],
+        footer=_candidate_footer(org_obj, L),
+        **company_sender(org_obj, user, lang=L),
     )
     return True
 

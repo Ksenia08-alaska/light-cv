@@ -30,7 +30,7 @@ export type Org = {
 };
 
 export type Me = {
-  user: { id: number; email: string; full_name: string; language: 'ru' | 'en'; is_platform_admin: boolean; email_verified: boolean; verification_required: boolean };
+  user: { id: number; email: string; full_name: string; language: 'ru' | 'en' | 'id'; is_platform_admin: boolean; email_verified: boolean; verification_required: boolean };
   role: string | null;
   caps: string[];
   organization: Org | null;

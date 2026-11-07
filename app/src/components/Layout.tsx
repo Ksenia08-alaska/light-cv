@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ClipboardList, HeartPulse, Inbox, LayoutDashboard, LogOut, Menu, Settings, Shield, Users, UsersRound, Wallet, Zap } from 'lucide-react';
 import { useAuth } from '../lib/auth';
-import { useI18n } from '../lib/i18n';
+import { LANGS, useI18n, type Lang } from '../lib/i18n';
 import { api, API_URL } from '../lib/api';
 import { Logo } from './ui';
 import { MethodLink } from './Method';
@@ -31,7 +31,7 @@ export default function Layout() {
     { to: '/app/settings', icon: Settings, label: t('nav.settings') },
   ];
 
-  const changeLang = (l: 'ru' | 'en') => {
+  const changeLang = (l: Lang) => {
     setLang(l);
     api('auth/me', { method: 'PATCH', body: { language: l } }).catch(() => {});
   };
@@ -145,12 +145,11 @@ export default function Layout() {
           </div>
           <div className="row" style={{ padding: '0 8px' }}>
             <div className="lang-switch">
-              <button className={lang === 'ru' ? 'on' : ''} onClick={() => changeLang('ru')}>
-                RU
-              </button>
-              <button className={lang === 'en' ? 'on' : ''} onClick={() => changeLang('en')}>
-                EN
-              </button>
+              {LANGS.map((x) => (
+                <button key={x.code} className={lang === x.code ? 'on' : ''} onClick={() => changeLang(x.code)}>
+                  {x.short}
+                </button>
+              ))}
             </div>
             <span className="spacer" />
             <button className="nav-link" style={{ border: 0, background: 'none', cursor: 'pointer', padding: '8px 10px' }} onClick={logout}>

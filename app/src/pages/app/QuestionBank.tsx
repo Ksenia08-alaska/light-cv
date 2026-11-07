@@ -4,7 +4,7 @@ import { Check, ChevronDown, ChevronRight, Pencil, Plus, RotateCcw, Trash2 } fro
 import { api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import { Alert, Confirm, Field, Modal, Seg, Switch, useToast } from '../../components/ui';
-import { TRAITS, TRAIT_LABELS } from './CampaignParts';
+import { TRAITS, TRAIT_LABELS, traitIdx } from './CampaignParts';
 
 export type CatKey = 'motivation' | 'profile' | 'cognitive' | 'sjt' | 'work' | 'open';
 const CATS: CatKey[] = ['motivation', 'profile', 'cognitive', 'sjt', 'work', 'open'];
@@ -214,7 +214,7 @@ function Category({
   const [edit, setEdit] = useState<{ it: Item | null } | null>(null);
   const [ask, setAsk] = useState<Item | null>(null);
   const visible = items.filter((i) => !i.hidden);
-  const traitName = (k: string) => TRAIT_LABELS[k]?.[lang === 'en' ? 1 : 0] || k;
+  const traitName = (k: string) => TRAIT_LABELS[k]?.[traitIdx(lang)] || k;
 
   return (
     <div className={`cat ${enabled ? '' : 'off'}`}>
@@ -442,7 +442,7 @@ function ItemModal({ cat, item, roles, onClose, onSave }: { cat: CatKey; item: I
             <select className="select" value={q.trait || ''} onChange={(e) => setQ({ ...q, trait: e.target.value })}>
               {TRAITS.map((k) => (
                 <option key={k} value={k}>
-                  {TRAIT_LABELS[k][lang === 'en' ? 1 : 0]}
+                  {TRAIT_LABELS[k][traitIdx(lang)]}
                 </option>
               ))}
             </select>

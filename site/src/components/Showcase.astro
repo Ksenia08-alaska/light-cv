@@ -5,7 +5,7 @@ interface Props {
 }
 const lang = Astro.props.lang;
 const d = t(lang).showcase;
-const sfx = lang === 'en' ? '-en' : '';
+const sfx = lang === 'ru' ? '' : '-en'; // для индонезийского — английские снимки кабинета
 ---
 
 <section class="show section" id="showcase" data-show>

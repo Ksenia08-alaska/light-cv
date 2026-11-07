@@ -64,6 +64,14 @@ def find_discriminatory(text: str) -> list[dict]:
     return out
 
 
+# полное название языка для модели: код «id» сам по себе легко спутать с идентификатором
+LANG_NAMES = {"ru": "Russian (русский)", "en": "English", "id": "Indonesian (Bahasa Indonesia)"}
+
+
+def lang_name(lang: str) -> str:
+    return LANG_NAMES.get(lang, LANG_NAMES["ru"])
+
+
 TRAIT_KEYS = ["social", "cooperation", "organization", "stability", "openness"]
 
 
@@ -76,7 +84,7 @@ def suggest_criteria(title: str, description: str, note: str, lang: str = "ru") 
         "Исключи критерии, связанные с защищёнными признаками, и перечисли такие формулировки в flagged."
     )
     user = json.dumps({
-        "language": lang,
+        "language": lang_name(lang),
         "role_title": title,
         "responsibilities": description,
         "employer_note": note,
@@ -218,7 +226,7 @@ def _facts(application, lang: str) -> dict:
     cv = app.cv_data or {}
     integ = app.integrity or {}
     return {
-        "language": lang,
+        "language": lang_name(lang),
         "campaign": app.campaign.title,
         "recommended_role": app.recommended_role.title if app.recommended_role else None,
         "roles": role_rows[:4],
@@ -228,9 +236,9 @@ def _facts(application, lang: str) -> dict:
         "cv": {"total_years": cv.get("total_years"),
                "positions": [{k: p.get(k) for k in ("title", "company", "start", "end")} for p in (cv.get("positions") or [])[:5] if isinstance(p, dict)],
                "skills": (cv.get("skills") or [])[:25], "education": (cv.get("education") or [])[:3]},
-        "cv_checks": [c.get("ru") if lang != "en" else (c.get("en") or c.get("ru")) for c in (app.cv_checks or []) if isinstance(c, dict)][:5],
+        "cv_checks": [c.get(lang) or c.get("en") or c.get("ru") for c in (app.cv_checks or []) if isinstance(c, dict)][:5],
         "integrity": {"level": integ.get("level"),
-                      "signals": [(f.get("en") if lang == "en" else f.get("ru")) or f.get("kind") for f in (integ.get("items") or []) if isinstance(f, dict)][:6]},
+                      "signals": [f.get(lang) or f.get("en") or f.get("ru") or f.get("kind") for f in (integ.get("items") or []) if isinstance(f, dict)][:6]},
     }
 
 
@@ -264,7 +272,7 @@ EXPLAIN_RULES = (
     "в) у каждого пункта укажи sources — ключи из: work_sample, interview, cognitive, experience, profile, motivation, cv, open, skills, integrity; "
     "г) если данных для вывода нет — перечисли это в data_gaps, а не додумывай; "
     "д) вопросы для интервью нацеливай на слабые места и недостающие обязательные навыки; "
-    "е) пиши на языке из поля language."
+    "е) пиши все тексты на языке из поля facts.language (Indonesian — на индонезийском, Bahasa Indonesia)."
 )
 
 

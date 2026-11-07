@@ -57,7 +57,8 @@ function captureUtm(): Record<string, string> {
 
 function decorateAppLinks(utm: Record<string, string>) {
   const keys = Object.keys(utm).filter((k) => UTM.includes(k));
-  const lang = document.documentElement.lang === 'en' ? 'en' : 'ru';
+  const html = document.documentElement.lang;
+  const lang = html === 'en' || html === 'id' ? html : 'ru';
   document.querySelectorAll<HTMLAnchorElement>('a[href*="/signup"], a[href*="/login"]').forEach((a) => {
     try {
       const u = new URL(a.href);

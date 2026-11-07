@@ -119,7 +119,7 @@ class SignupSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=200)
     email = serializers.EmailField()
     password = serializers.CharField(min_length=8, write_only=True)
-    language = serializers.ChoiceField(choices=["ru", "en"], default="ru")
+    language = serializers.ChoiceField(choices=["ru", "en", "id"], default="ru")
     country = serializers.CharField(max_length=60, required=False, allow_blank=True)
 
     def validate_email(self, v):
@@ -550,7 +550,7 @@ def me(request):
         u = request.user
         if "full_name" in request.data:
             u.full_name = str(request.data["full_name"])[:200]
-        if request.data.get("language") in {"ru", "en"}:
+        if request.data.get("language") in {"ru", "en", "id"}:
             u.language = request.data["language"]
         u.save()
     return Response(me_payload(request.user))
@@ -653,7 +653,7 @@ def invitation_accept(request, token):
         else:
             password_validation.validate_password(pw, User(email=inv.email))
             user = User.objects.create_user(email=inv.email, password=pw, full_name=str(request.data.get("full_name", ""))[:200],
-                                            language=request.data.get("language", "ru") if request.data.get("language") in {"ru", "en"} else "ru")
+                                            language=request.data.get("language", "ru") if request.data.get("language") in {"ru", "en", "id"} else "ru")
         if not user.email_verified:
             user.email_verified = True  # приглашение пришло на эту почту
             user.save(update_fields=["email_verified"])

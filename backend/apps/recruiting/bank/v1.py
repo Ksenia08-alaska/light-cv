@@ -182,3 +182,10 @@ COG_INDEX = {q[0]: q for q in COGNITIVE}
 SJT_INDEX = {q[0]: q for q in SJT}
 MV_INDEX = {q[0]: q for q in MOTIVATION}
 OPEN_INDEX = {q[0]: q for q in OPEN}
+
+# Индонезийский язык: тексты в отдельном файле, здесь подключаем шкалу и названия качеств
+from . import v1_id as ID  # noqa: E402
+
+LIKERT["id"] = ID.LIKERT
+for _code, _t in TRAITS.items():
+    _t["id"] = ID.TRAITS[_code]

@@ -21,7 +21,7 @@ export function PShell({ children, title, progress, foot }: { children: ReactNod
             {title}
           </span>
           <div className="seg">
-            {(['ru', 'en'] as Lang[]).map((l) => (
+            {(['ru', 'en', 'id'] as Lang[]).map((l) => (
               <button key={l} className={lang === l ? 'on' : ''} onClick={() => setLang(l)}>
                 {l.toUpperCase()}
               </button>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, API_URL, ApiError, SITE_URL, legalUrl } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { useI18n } from '../../lib/i18n';
+import { LANGS, useI18n } from '../../lib/i18n';
 import { deviceId } from '../../lib/device';
 import { Alert, Field, Loading, Logo } from '../../components/ui';
 
@@ -27,12 +27,11 @@ function AuthShell({ children }: { children: ReactNode }) {
               <Logo dark={false} size={24} />
             </span>
             <div className="seg">
-              <button className={lang === 'ru' ? 'on' : ''} onClick={() => setLang('ru')}>
-                RU
-              </button>
-              <button className={lang === 'en' ? 'on' : ''} onClick={() => setLang('en')}>
-                EN
-              </button>
+              {LANGS.map((x) => (
+                <button key={x.code} className={lang === x.code ? 'on' : ''} onClick={() => setLang(x.code)}>
+                  {x.short}
+                </button>
+              ))}
             </div>
           </div>
           {children}

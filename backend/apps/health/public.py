@@ -38,10 +38,15 @@ PRIVACY = {
            "Your answers are stored separately from your name: no one can tell who answered what.",
            "Sensitive questions can be skipped. Skipping or taking part does not affect how your work is assessed.",
            "This is not a medical or psychological diagnosis."],
+    "id": ["Perusahaan hanya melihat ringkasan tim — dan hanya jika setidaknya {n} orang menjawab.",
+           "Jawaban Anda disimpan terpisah dari nama Anda: tidak ada yang bisa mengetahui siapa menjawab apa.",
+           "Pertanyaan sensitif boleh dilewati. Melewati atau ikut serta tidak memengaruhi penilaian pekerjaan Anda.",
+           "Ini bukan diagnosis medis atau psikologis."],
 }
 EMERGENCY = {
     "ru": "Если есть угроза жизни или здоровью — сразу звоните в экстренную службу вашей страны. Light CV — не экстренная и не медицинская служба.",
     "en": "If there is a threat to life or health, call your local emergency number right away. Light CV is not an emergency or medical service.",
+    "id": "Jika ada ancaman terhadap nyawa atau kesehatan, segera hubungi nomor darurat setempat. Light CV bukan layanan darurat atau medis.",
 }
 
 
@@ -217,6 +222,8 @@ ADAPT_NOTE = {
           "не для оценки вашей работы.",
     "en": "This check-in is not anonymous: HR and your manager will see the answers. It exists to help you settle in — "
           "not to assess your work.",
+    "id": "Survei ini tidak anonim: HR dan atasan Anda akan melihat jawabannya. Tujuannya membantu Anda beradaptasi tepat waktu — "
+          "bukan untuk menilai pekerjaan Anda.",
 }
 
 

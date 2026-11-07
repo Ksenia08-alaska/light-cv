@@ -55,14 +55,16 @@ def consistency_checks(application) -> list[dict]:
     checks: list[dict] = []
     data = application.cv_data or {}
     if not application.cv_text:
-        checks.append({"type": "no_cv", "severity": "info", "ru": "Резюме не загружено или текст не удалось извлечь.", "en": "No CV uploaded or text could not be extracted."})
+        checks.append({"type": "no_cv", "severity": "info", "ru": "Резюме не загружено или текст не удалось извлечь.", "en": "No CV uploaded or text could not be extracted.",
+                       "id": "CV tidak diunggah atau teksnya tidak dapat dibaca."})
         return checks
 
     cv_name = data.get("full_name")
     if cv_name and not (_tokens(cv_name) & _tokens(application.candidate.full_name)):
         checks.append({"type": "name_mismatch", "severity": "check",
                        "ru": f"Имя в резюме («{cv_name}») не совпадает с именем в анкете.",
-                       "en": f"The name in the CV (“{cv_name}”) differs from the form."})
+                       "en": f"The name in the CV (“{cv_name}”) differs from the form.",
+                       "id": f"Nama di CV (“{cv_name}”) berbeda dengan nama di formulir."})
 
     positions = [p for p in data.get("positions", []) if isinstance(p, dict)]
     spans = []
@@ -75,7 +77,8 @@ def consistency_checks(application) -> list[dict]:
         if a2 < b1 - 2:  # пересечение больше двух месяцев
             checks.append({"type": "overlap", "severity": "info",
                            "ru": f"Периоды работы пересекаются: «{p1.get('company', '?')}» и «{p2.get('company', '?')}». Возможна совместительская занятость — уточните.",
-                           "en": f"Employment periods overlap: “{p1.get('company', '?')}” and “{p2.get('company', '?')}”. Could be part-time work — clarify."})
+                           "en": f"Employment periods overlap: “{p1.get('company', '?')}” and “{p2.get('company', '?')}”. Could be part-time work — clarify.",
+                           "id": f"Periode kerja tumpang tindih: “{p1.get('company', '?')}” dan “{p2.get('company', '?')}”. Mungkin pekerjaan paruh waktu — mohon diklarifikasi."})
 
     roles_with_tasks = {str(r) for r in application.campaign.questions.filter(component="work_sample", role__isnull=False).values_list("role_id", flat=True)}
     for role_id, rs in (application.role_scores or {}).items():
@@ -86,10 +89,12 @@ def consistency_checks(application) -> list[dict]:
         if matched and ws.get("score") is not None and ws["score"] < 40:
             checks.append({"type": "skill_vs_task", "severity": "check", "role_id": role_id,
                            "ru": f"В резюме заявлены навыки ({', '.join(matched[:4])}), но рабочее задание выполнено слабо ({ws['score']:.0f}%). Стоит проверить на интервью.",
-                           "en": f"The CV claims skills ({', '.join(matched[:4])}), but the work task score is low ({ws['score']:.0f}%). Worth checking in the interview."})
+                           "en": f"The CV claims skills ({', '.join(matched[:4])}), but the work task score is low ({ws['score']:.0f}%). Worth checking in the interview.",
+                           "id": f"CV mencantumkan keterampilan ({', '.join(matched[:4])}), tetapi nilai tugas kerja rendah ({ws['score']:.0f}%). Perlu dicek saat wawancara."})
     for c in data.get("certifications", []) or []:
         title = c if isinstance(c, str) else (c or {}).get("name")
         if title:
             checks.append({"type": "certificate", "severity": "info",
-                           "ru": f"Сертификат «{title}» не подтверждён.", "en": f"Certificate “{title}” is not verified."})
+                           "ru": f"Сертификат «{title}» не подтверждён.", "en": f"Certificate “{title}” is not verified.",
+                           "id": f"Sertifikat “{title}” belum terverifikasi."})
     return checks

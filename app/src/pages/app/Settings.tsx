@@ -5,7 +5,7 @@ import { Laptop, Smartphone } from 'lucide-react';
 import { fmtDate } from '../../lib/format';
 import { api, ApiError, tokens } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { useI18n } from '../../lib/i18n';
+import { LANGS, useI18n } from '../../lib/i18n';
 import { Alert, Field, Seg, Switch, Tabs, useToast } from '../../components/ui';
 import { BillingPanel } from './Credits';
 
@@ -128,7 +128,7 @@ function ProfileTab() {
           <input className="input" disabled value={me!.user.email} />
         </Field>
         <Field label={t('settings.language')}>
-          <Seg value={lang} onChange={(l) => setLang(l)} options={[{ value: 'ru', label: 'Русский' }, { value: 'en', label: 'English' }]} />
+          <Seg value={lang} onChange={(l) => setLang(l)} options={LANGS.map((x) => ({ value: x.code, label: x.name }))} />
         </Field>
         <button className="btn" style={{ justifySelf: 'start' }} onClick={() => save.mutate()}>
           {t('common.save')}

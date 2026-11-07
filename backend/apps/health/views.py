@@ -28,7 +28,8 @@ ALL_TEAMS_ROLES = ("owner", "admin", "psychologist")
 
 
 def _lang(request) -> str:
-    return "en" if getattr(request.user, "language", "ru") == "en" else "ru"
+    lang = getattr(request.user, "language", "ru")
+    return lang if lang in ("en", "id") else "ru"
 
 
 def _visible_teams(request):
@@ -338,7 +339,7 @@ def _create_employee(request, d: dict, application=None) -> Employee:
         with transaction.atomic():
             e = Employee.objects.create(organization=request.org, full_name=name, email=email, position=str(d.get("position") or "")[:200],
                                         team=team, hired_at=_parse_date(d.get("hired_at")) or date.today(),
-                                        language="en" if d.get("language") == "en" else "ru", application=application)
+                                        language=d.get("language") if d.get("language") in ("ru", "en", "id") else _lang(request), application=application)
     except IntegrityError:
         raise ValidationError({"email": [f"Сотрудник с почтой {email} уже есть"]})
     if settings_for(request.org).enabled and e.email:
@@ -393,7 +394,7 @@ def employee_detail(request, pk):
     if "is_active" in d:
         e.is_active = bool(d["is_active"])
     if "language" in d:
-        e.language = "en" if d["language"] == "en" else "ru"
+        e.language = d["language"] if d["language"] in ("en", "id") else "ru"
     if "email" in d:
         e.email = str(d["email"] or "").strip().lower()
         if e.email and not importer.EMAIL_RE.match(e.email):

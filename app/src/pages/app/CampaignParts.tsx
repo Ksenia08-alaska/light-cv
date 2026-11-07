@@ -7,13 +7,14 @@ import { Alert, ChipsInput, Confirm, Field, Seg, Switch, useToast } from '../../
 
 export const COMP_KEYS = ['work_sample', 'interview', 'cognitive', 'experience', 'profile', 'motivation'] as const;
 export const TRAITS = ['organization', 'cooperation', 'social', 'stability', 'openness'] as const;
-export const TRAIT_LABELS: Record<string, [string, string]> = {
-  social: ['Социальная уверенность', 'Social confidence'],
-  cooperation: ['Кооперативность', 'Cooperativeness'],
-  organization: ['Организованность', 'Organisation'],
-  stability: ['Эмоциональная стабильность', 'Emotional stability'],
-  openness: ['Открытость идеям', 'Openness to ideas'],
+export const TRAIT_LABELS: Record<string, [string, string, string]> = {
+  social: ['Социальная уверенность', 'Social confidence', 'Kepercayaan diri sosial'],
+  cooperation: ['Кооперативность', 'Cooperativeness', 'Kooperatif'],
+  organization: ['Организованность', 'Organisation', 'Keteraturan'],
+  stability: ['Эмоциональная стабильность', 'Emotional stability', 'Stabilitas emosi'],
+  openness: ['Открытость идеям', 'Openness to ideas', 'Keterbukaan pada ide'],
 };
+export const traitIdx = (lang: string) => (lang === 'en' ? 1 : lang === 'id' ? 2 : 0);
 
 // ---------------- веса и настройки ----------------
 export const WEIGHT_PRESETS: Record<string, Record<string, number>> = {
@@ -288,7 +289,7 @@ export function RoleEditor({ role, campaignId, kind, lang: campaignLang, canDele
             <div className="stack" style={{ gap: 8 }}>
               {TRAITS.map((k) => (
                 <div className="trait-row" key={k}>
-                  <span className="small strong">{TRAIT_LABELS[k][lang === 'en' ? 1 : 0]}</span>
+                  <span className="small strong">{TRAIT_LABELS[k][traitIdx(lang)]}</span>
                   <Seg
                     value={r.profile_targets?.[k] || 'any'}
                     onChange={(v) => {

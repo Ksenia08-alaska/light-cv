@@ -93,7 +93,7 @@ def campaign_info(request, token):
 
 
 class StartSerializer(serializers.Serializer):
-    language = serializers.ChoiceField(choices=["ru", "en"], default="ru")
+    language = serializers.ChoiceField(choices=["ru", "en", "id"], default="ru")
     full_name = serializers.CharField(max_length=200)
     phone = serializers.CharField(max_length=40)
     email = serializers.EmailField(required=False, allow_blank=True)

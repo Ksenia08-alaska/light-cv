@@ -33,6 +33,9 @@ EDITABLE = ("text", "options", "rubric", "trait", "reverse")
 
 
 def _bank_item(qid: str, lang: str) -> dict:
+    """Вопрос банка на языке lang. Для индонезийского — тексты из bank/v1_id.py, при отсутствии перевода — английские."""
+    if lang == "id":
+        return _bank_item_id(qid)
     li = 1 if lang == "en" else 0
     prefix, key = qid.split(":", 1)
     base = {"qid": qid, "category": PREFIX_CATEGORY[prefix], "source": "bank", "role": None, "rubric": "", "trait": None, "reverse": False, "tag": None}
@@ -53,6 +56,29 @@ def _bank_item(qid: str, lang: str) -> dict:
         q = bank.OPEN_INDEX[key]
         return {**base, "type": "open", "text": q[1 + li], "text_alt": q[2 - li], "options": [], "rubric": q[3]}
     raise KeyError(qid)
+
+
+def _bank_item_id(qid: str) -> dict:
+    item = _bank_item(qid, "en")
+    prefix, key = qid.split(":", 1)
+    src = {"mv": bank.ID.MOTIVATION, "bf": bank.ID.BIGFIVE, "cg": bank.ID.COGNITIVE, "sj": bank.ID.SJT, "op": bank.ID.OPEN}[prefix]
+    tr = src.get(key)
+    if tr is None:
+        return item
+    text, opts = (tr, None) if isinstance(tr, str) else tr
+    out = {**item, "text": text, "text_alt": item["text"]}
+    if opts and len(opts) == len(item["options"]):
+        out["options"] = [{**o, "text": opts[i], "text_alt": o["text"]} for i, o in enumerate(item["options"])]
+    return out
+
+
+def bank_text(qid: str, lang: str) -> dict | None:
+    """Текст вопроса банка и вариантов на нужном языке (для кандидата, чей язык отличается от языка кампании)."""
+    try:
+        it = _bank_item(qid, lang)
+    except (KeyError, ValueError):
+        return None
+    return {"text": it["text"], "options": [o["text"] for o in it["options"]]}
 
 
 BANK_QIDS = (

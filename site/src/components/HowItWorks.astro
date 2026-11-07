@@ -5,11 +5,10 @@ interface Props {
   lang: Lang;
 }
 const d = t(Astro.props.lang).how;
-const en = Astro.props.lang === 'en';
 ---
 
 <section class="section how" id="how" data-how>
-  <PhotoBg name="interview" bg="#040A1C" pos="62% 26%" points={[[66, 26], [22, 28], [58, 58]]} alt={en ? 'A job interview at the office' : 'Собеседование в офисе'} />
+  <PhotoBg name="interview" bg="#040A1C" pos="62% 26%" points={[[66, 26], [22, 28], [58, 58]]} alt={{ ru: 'Собеседование в офисе', en: 'A job interview at the office', id: 'Wawancara kerja di kantor' }[Astro.props.lang]} />
   <div class="container how__inner">
     <div class="how__head">
       <span class="kicker" data-reveal>{d.kicker}</span>

@@ -1,7 +1,7 @@
 export function fmtDate(v?: string | null, lang = 'ru', withTime = false) {
   if (!v) return '—';
   const d = new Date(v);
-  return d.toLocaleString(lang === 'en' ? 'en-GB' : 'ru-RU', {
+  return d.toLocaleString(lang === 'en' ? 'en-GB' : lang === 'id' ? 'id-ID' : 'ru-RU', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',

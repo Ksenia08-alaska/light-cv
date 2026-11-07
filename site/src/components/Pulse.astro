@@ -15,7 +15,7 @@ const icons = [
 ---
 
 <section class="section pulse" id="pulse">
-  <PhotoBg name="team" bg="#081430" pos="55% 22%" points={[[56, 24], [76, 30], [38, 32]]} alt={Astro.props.lang === 'en' ? 'A team planning work at a whiteboard' : 'Команда планирует работу у доски'} />
+  <PhotoBg name="team" bg="#081430" pos="55% 22%" points={[[56, 24], [76, 30], [38, 32]]} alt={{ ru: 'Команда планирует работу у доски', en: 'A team planning work at a whiteboard', id: 'Tim merencanakan pekerjaan di papan tulis' }[Astro.props.lang]} />
   <div class="pulse__glow" aria-hidden="true"></div>
   <div class="container pulse__grid">
     <div class="pulse__text">

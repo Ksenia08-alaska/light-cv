@@ -32,7 +32,7 @@ def _review(org, team, lang):
 def build(org, teams, *, cycles: int = 6, help_qs=None, adaptation=None, lang: str = "ru") -> dict:
     s = settings_for(org)
     data = cycles_data(org, cycles)
-    labels = {k: INDICES[k]["en" if lang == "en" else "ru"] for k in INDEX_ORDER}
+    labels = {k: INDICES[k][lang if lang in ("en", "id") else "ru"] for k in INDEX_ORDER}
     team_rows = []
     for t in teams:
         hist = history(org, t.pk, data=data)

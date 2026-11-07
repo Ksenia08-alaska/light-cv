@@ -6,6 +6,7 @@ import { AddEmployee } from './Health';
 import { api, downloadAuthed } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
+import { pick } from '../../lib/pick';
 import { fmtDate } from '../../lib/format';
 import { Alert, Bar, Confirm, ErrorBox, Field, Fit, IntegrityBadge, Loading, PipelineBadge, Radar, Seg, Switch, Tabs, useToast } from '../../components/ui';
 
@@ -431,7 +432,7 @@ function Cv({ a }: { a: any }) {
             {cv.checks.map((c: any, i: number) => (
               <li key={i}>
                 <AlertTriangle size={16} color={c.severity === 'check' ? 'var(--amber)' : 'var(--muted)'} />
-                <span>{c[lang === 'en' ? 'en' : 'ru']}</span>
+                <span>{pick(c, lang)}</span>
               </li>
             ))}
           </ul>
@@ -503,7 +504,7 @@ function Integrity({ a }: { a: any }) {
             {it.items.map((x: any, i: number) => (
               <div key={i} className="row between" style={{ borderBottom: '1px solid var(--line)', paddingBottom: 8 }}>
                 <div>
-                  <b className="small">{x[lang === 'en' ? 'en' : 'ru']}</b>
+                  <b className="small">{pick(x, lang)}</b>
                   {x.at?.length > 0 && <div className="tiny muted">{x.at.slice(0, 5).map((d: string) => fmtDate(d, lang, true)).join(' · ')}</div>}
                 </div>
                 <span className="badge">× {x.count}</span>

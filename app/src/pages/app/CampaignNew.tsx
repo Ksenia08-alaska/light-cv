@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Archive, User, Users } from 'lucide-react';
 import { api, ApiError } from '../../lib/api';
-import { useI18n } from '../../lib/i18n';
+import { LANGS, useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/auth';
 import { Alert, Field, Seg } from '../../components/ui';
 import { SettingsForm } from './CampaignParts';
@@ -144,7 +144,7 @@ export default function CampaignNew() {
               </Field>
             )}
             <Field label={t('wiz.language')}>
-              <Seg value={v.language} onChange={(l) => setV({ ...v, language: l })} options={[{ value: 'ru', label: 'Русский' }, { value: 'en', label: 'English' }]} />
+              <Seg value={v.language} onChange={(l) => setV({ ...v, language: l })} options={LANGS.map((x) => ({ value: x.code, label: x.name }))} />
             </Field>
           </div>
         )}

@@ -710,7 +710,10 @@ function form() {
       if (thanks) thanks.hidden = false;
     } catch {
       if (errBox) {
-        errBox.textContent = f.dataset.lang === 'en' ? 'Could not send. Please try again later.' : 'Не удалось отправить. Попробуйте позже.';
+        errBox.textContent =
+          f.dataset.lang === 'en' ? 'Could not send. Please try again later.'
+          : f.dataset.lang === 'id' ? 'Gagal mengirim. Silakan coba lagi nanti.'
+          : 'Не удалось отправить. Попробуйте позже.';
         errBox.hidden = false;
       }
     } finally {

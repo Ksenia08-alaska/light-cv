@@ -20,7 +20,7 @@ from apps.recruiting.models import (
 )
 from apps.recruiting.services import export as export_service
 from apps.recruiting.services import scoring, team as team_service
-from apps.recruiting.services.insights import COMP_LABELS, trait_labels
+from apps.recruiting.services.insights import COMP_LABELS, lang_index, trait_labels
 from apps.recruiting.services import catalog
 from apps.recruiting.services.questions import question_payload
 from apps.recruiting.tasks import anonymize_candidate, close_campaign, enqueue, maybe_maintenance, process_application, rescore
@@ -384,7 +384,7 @@ def apply_catalog_changes(c: Campaign, changes: dict):
 @api_view(["GET"])
 @permission_classes([HasOrg])
 def catalog_default(request):
-    lang = "en" if request.GET.get("lang") == "en" else "ru"
+    lang = request.GET.get("lang") if request.GET.get("lang") in ("en", "id") else "ru"
     from apps.recruiting.bank import v1 as bank
 
     all_items = catalog.default_items(lang)
@@ -684,7 +684,7 @@ def application_detail(request, pk):
         "campaign_version": a.campaign_version, "scoring_version": a.scoring_version, "scored_at": a.scored_at, "ai_status": a.ai_status, "credit_state": a.credit_state,
         "roles": [{"id": r.pk, "title": r.title, "score": (a.role_scores or {}).get(str(r.pk))} for r in roles],
         "recommended_role_id": a.recommended_role_id,
-        "component_labels": {k: v[1 if lang == "en" else 0] for k, v in COMP_LABELS.items()},
+        "component_labels": {k: v[lang_index(lang)] for k, v in COMP_LABELS.items()},
         "insights": a.ai_insights,
         "cv": {"filename": a.cv_filename, "has_file": bool(a.cv_file), "data": a.cv_data, "checks": a.cv_checks,
                "employment_checks": a.employment_checks, "text_preview": (a.cv_text or "")[:6000]},

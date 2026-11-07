@@ -8,13 +8,13 @@ from difflib import SequenceMatcher
 from apps.recruiting.models import AssessmentSession, IntegrityEvent, Response
 
 LABELS = {
-    "tab_hidden": ("Переключение вкладки / сворачивание", "Tab switch / window hidden"),
-    "long_hidden": ("Долгое отсутствие на странице", "Long time away from the page"),
-    "paste": ("Вставка крупного фрагмента текста", "Large text paste"),
-    "fast_answers": ("Аномально быстрые ответы в когнитивном блоке", "Unusually fast answers in the reasoning block"),
-    "shared_device": ("То же устройство/сеть, что у другого кандидата", "Same device/network as another candidate"),
-    "duplicate_answer": ("Совпадение открытого ответа с другим кандидатом", "Open answer matches another candidate"),
-    "annulled": ("Прерванная попытка (Strict Mode)", "Interrupted attempt (Strict Mode)"),
+    "tab_hidden": ("Переключение вкладки / сворачивание", "Tab switch / window hidden", "Berpindah tab / jendela diminimalkan"),
+    "long_hidden": ("Долгое отсутствие на странице", "Long time away from the page", "Lama meninggalkan halaman"),
+    "paste": ("Вставка крупного фрагмента текста", "Large text paste", "Menempelkan teks dalam jumlah besar"),
+    "fast_answers": ("Аномально быстрые ответы в когнитивном блоке", "Unusually fast answers in the reasoning block", "Jawaban sangat cepat di bagian penalaran"),
+    "shared_device": ("То же устройство/сеть, что у другого кандидата", "Same device/network as another candidate", "Perangkat/jaringan sama dengan kandidat lain"),
+    "duplicate_answer": ("Совпадение открытого ответа с другим кандидатом", "Open answer matches another candidate", "Jawaban terbuka sama dengan kandidat lain"),
+    "annulled": ("Прерванная попытка (Strict Mode)", "Interrupted attempt (Strict Mode)", "Percobaan terputus (Strict Mode)"),
 }
 
 
@@ -73,6 +73,6 @@ def analyze(application) -> dict:
 
     level = "low" if points < 3 else ("review" if points < 6 else "high")
     for it in items:
-        ru, en = LABELS.get(it["kind"], (it["kind"], it["kind"]))
-        it["ru"], it["en"] = ru, en
+        ru, en, id_ = LABELS.get(it["kind"], (it["kind"], it["kind"], it["kind"]))
+        it["ru"], it["en"], it["id"] = ru, en, id_
     return {"level": level, "points": points, "items": items}

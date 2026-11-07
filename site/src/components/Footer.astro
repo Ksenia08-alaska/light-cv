@@ -1,6 +1,6 @@
 ---
 import Logo from './Logo.astro';
-import { t, type Lang } from '../i18n';
+import { t, LANGS, type Lang } from '../i18n';
 import { TELEGRAM, TELEGRAM_URL } from '../config';
 interface Props {
   lang: Lang;
@@ -34,8 +34,7 @@ const year = new Date().getFullYear();
       </nav>
       <div class="footer__col">
         <span>Language</span>
-        <a href="/" hreflang="ru">Русский</a>
-        <a href="/en/" hreflang="en">English</a>
+        {LANGS.map((l) => <a href={l.href} hreflang={l.code} lang={l.code}>{l.name}</a>)}
       </div>
     </div>
     <svg class="footer__giant" viewBox="0 0 1000 168" aria-hidden="true" preserveAspectRatio="xMidYMid meet">

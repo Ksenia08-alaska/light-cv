@@ -1,5 +1,6 @@
 import { ru } from './ru';
 import { en } from './en';
+import { id } from './id';
 
 /**
  * Русская типографика: неразрывный пробел перед тире
@@ -18,11 +19,23 @@ function typograph<T>(value: T): T {
   return value;
 }
 
-export const dictionaries = { ru: typograph(ru), en };
+export const dictionaries = { ru: typograph(ru), en, id };
 export type Lang = keyof typeof dictionaries;
 
 export function t(lang: Lang) {
   return dictionaries[lang];
+}
+
+/** Языки сайта: код, адрес главной, подписи для переключателя */
+export const LANGS: { code: Lang; href: string; short: string; name: string }[] = [
+  { code: 'ru', href: '/', short: 'RU', name: 'Русский' },
+  { code: 'en', href: '/en/', short: 'EN', name: 'English' },
+  { code: 'id', href: '/id/', short: 'ID', name: 'Bahasa Indonesia' },
+];
+
+/** Главная страница на языке lang */
+export function homeHref(lang: Lang) {
+  return LANGS.find((l) => l.code === lang)?.href ?? '/';
 }
 
 /** Ссылка на ту же страницу на другом языке */

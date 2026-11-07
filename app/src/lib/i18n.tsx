@@ -2,8 +2,15 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { HEALTH } from './i18n-health';
 import { BILLING } from './i18n-billing';
 import { AUTHX } from './i18n-auth';
+import { ID } from './i18n-id';
 
-export type Lang = 'ru' | 'en';
+export type Lang = 'ru' | 'en' | 'id';
+export const LANGS: { code: Lang; short: string; name: string }[] = [
+  { code: 'ru', short: 'RU', name: 'Русский' },
+  { code: 'en', short: 'EN', name: 'English' },
+  { code: 'id', short: 'ID', name: 'Bahasa Indonesia' },
+];
+const isLang = (v: unknown): v is Lang => v === 'ru' || v === 'en' || v === 'id';
 
 // [ru, en]
 const D: Record<string, [string, string]> = {
@@ -680,16 +687,19 @@ function initialLang(): Lang {
   try {
     // язык с сайта: ссылки «Попробовать» и «Войти» передают ?lang=ru|en
     const q = new URLSearchParams(window.location.search).get('lang');
-    if (q === 'ru' || q === 'en') {
+    if (isLang(q)) {
       localStorage.setItem('lcv.lang', q);
       return q;
     }
     const s = localStorage.getItem('lcv.lang');
-    if (s === 'ru' || s === 'en') return s;
+    if (isLang(s)) return s;
   } catch {
     /* ignore */
   }
-  return navigator.language?.toLowerCase().startsWith('ru') ? 'ru' : 'en';
+  const nav = navigator.language?.toLowerCase() || '';
+  if (nav.startsWith('ru')) return 'ru';
+  if (nav.startsWith('id') || nav.startsWith('in')) return 'id';
+  return 'en';
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {
@@ -706,7 +716,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const t = useCallback(
     (k: string, p?: Record<string, string | number>) => {
       const pair = D[k];
-      let s = pair ? pair[lang === 'en' ? 1 : 0] : k;
+      // индонезийский — из отдельного словаря; нет перевода — английский текст
+      let s = !pair ? k : lang === 'id' ? ID[k] ?? pair[1] : pair[lang === 'en' ? 1 : 0];
       if (p) for (const [key, v] of Object.entries(p)) s = s.replaceAll(`{${key}}`, String(v));
       return s;
     },
