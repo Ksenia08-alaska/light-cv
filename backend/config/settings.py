@@ -172,7 +172,7 @@ SIGNUPS_PER_IP_DAY = int(env("SIGNUPS_PER_IP_DAY", "1000" if "test" in sys.argv 
 REQUIRE_EMAIL_VERIFICATION = env_bool("REQUIRE_EMAIL_VERIFICATION", bool(EMAIL_HOST))
 EMAIL_VERIFY_DAYS = 7
 # Защита от подбора пароля: после N неудачных попыток вход по этому email закрывается на M минут
-LOGIN_MAX_FAILS = 10
+LOGIN_MAX_FAILS = 3
 LOGIN_LOCK_MINUTES = 15
 EMAIL_PORT = int(env("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
