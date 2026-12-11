@@ -26,6 +26,7 @@ from apps.recruiting.services import notify
 from apps.recruiting.services.mail import send_mail_safe
 
 from . import devices as dev
+from . import lockout
 from .models import AuthCode, Device, Invitation, Membership, Organization, Plan, User
 from .permissions import HasOrg, caps_for, get_membership, require
 from .signup_checks import email_key, find_duplicates, is_disposable, mask_email
@@ -304,14 +305,18 @@ def login(request):
     """Вход: пароль → (если устройство новое или почта не подтверждена) код из письма → кабинет."""
     email = str(request.data.get("email") or "").strip().lower()
     password = str(request.data.get("password") or "")
-    key = f"login-fails:{email}"
-    if cache.get(key, 0) >= settings.LOGIN_MAX_FAILS:
-        raise Throttled(detail=f"Слишком много неудачных попыток входа. Подождите {settings.LOGIN_LOCK_MINUTES} минут или восстановите пароль.")
+    left = lockout.seconds_left(email)
+    if left:
+        minutes = max(1, -(-left // 60))
+        return Response(
+            {"detail": f"Слишком много неудачных попыток входа. Подождите {minutes} мин. или восстановите пароль.", "retry_after": left},
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
     user = User.objects.filter(email=email, is_active=True).first()
     if not user or not user.check_password(password):
-        cache.set(key, cache.get(key, 0) + 1, settings.LOGIN_LOCK_MINUTES * 60)
-        raise AuthenticationFailed("Неверный email или пароль")
-    cache.delete(key)
+        lockout.register_failure(email)
+        return Response({"detail": "Неверный email или пароль"}, status=status.HTTP_401_UNAUTHORIZED)
+    lockout.reset(email)
     m = _check_access(user)
     if not m:  # администратор платформы без компании — кабинет ему не нужен
         return Response(me_payload(user))
