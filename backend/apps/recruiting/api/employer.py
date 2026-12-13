@@ -953,3 +953,12 @@ def data_request_detail(request, pk):
     return Response({"ok": True})
 
 
+@api_view(["GET"])
+@permission_classes([HasOrg])
+def campaign_report(request, pk):
+    """Воронка кампании по этапам (хранимая функция fn_campaign_report в PostgreSQL)."""
+    from apps.recruiting import db_functions
+
+    c = _campaign(request, pk)
+    source, rows = db_functions.campaign_report(c.pk)
+    return Response({"campaign": c.pk, "source": source, "rows": rows})

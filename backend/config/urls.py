@@ -71,6 +71,7 @@ api = [
     path("catalog/default", emp.catalog_default),
     path("campaigns/<int:pk>/applications", emp.campaign_applications),
     path("campaigns/<int:pk>/stats", emp.campaign_stats),
+    path("campaigns/<int:pk>/report", emp.campaign_report),
     path("campaigns/<int:pk>/team", emp.campaign_team),
     path("campaigns/<int:pk>/export", emp.campaign_export),
     path("roles/<int:pk>", emp.role_detail),

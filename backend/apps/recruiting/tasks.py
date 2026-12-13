@@ -183,10 +183,19 @@ def check_trials():
 def close_campaign(campaign: Campaign, user=None, reason="manual"):
     from apps.recruiting.services.export import create_export
 
-    campaign.status = Campaign.Status.CLOSED
-    campaign.closed_at = timezone.now()
-    campaign.save(update_fields=["status", "closed_at"])
-    audit("campaign.closed", organization=campaign.organization, user=user, obj=campaign, actor="" if user else "system", data={"reason": reason})
+    from apps.recruiting import db_functions
+
+    submitted = db_functions.close_in_db(campaign, user)  # функция fn_close_campaign в PostgreSQL
+    if submitted is None:  # SQLite или функции в БД ещё нет
+        campaign.status = Campaign.Status.CLOSED
+        campaign.closed_at = timezone.now()
+        campaign.save(update_fields=["status", "closed_at"])
+    else:
+        campaign.refresh_from_db(fields=["status", "closed_at"])
+        if not campaign.closed_at:
+            campaign.closed_at = timezone.now()
+            campaign.save(update_fields=["closed_at"])
+    audit("campaign.closed", organization=campaign.organization, user=user, obj=campaign, actor="" if user else "system", data={"reason": reason, "submitted": submitted})
     from apps.recruiting.services.notify import campaign_emails
 
     emails = campaign_emails(campaign)

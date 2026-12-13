@@ -36,6 +36,7 @@ export default function CampaignView() {
 
   const q = useQuery({ queryKey: ['campaign', cid], queryFn: () => api<any>(`campaigns/${cid}`), refetchInterval: 30000 });
   const stats = useQuery({ queryKey: ['campaign-stats', cid], queryFn: () => api<any>(`campaigns/${cid}/stats`), enabled: !!q.data, refetchInterval: 30000 });
+  const report = useQuery({ queryKey: ['campaign-report', cid], queryFn: () => api<any>(`campaigns/${cid}/report`), enabled: !!q.data, refetchInterval: 30000 });
 
   const action = useMutation({
     mutationFn: (a: string) => api<any>(`campaigns/${cid}/${a}`, { method: 'POST' }),
@@ -202,6 +203,26 @@ export default function CampaignView() {
                   </div>
                 </div>
               </div>
+              {report.data && (
+                <div className="card">
+                  <h3 className="mb">Воронка по этапам</h3>
+                  <div className="stack" style={{ gap: 8 }}>
+                    {report.data.rows.length === 0 ? (
+                      <p className="muted small">—</p>
+                    ) : (
+                      report.data.rows.map((r: any) => (
+                        <div key={r.pipeline} className="row between small">
+                          <span>{r.pipeline}</span>
+                          <b>
+                            {r.total} · {r.submitted}
+                          </b>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <p className="tiny muted mt">Всего · завершили. Источник: {report.data.source === 'db_function' ? 'функция БД fn_campaign_report' : 'ORM'}</p>
+                </div>
+              )}
             </>
           )}
           <div className="card flat">
